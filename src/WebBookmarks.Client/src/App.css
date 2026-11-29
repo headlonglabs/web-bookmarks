@@ -514,7 +514,7 @@ td.col3 {
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 4px 0;
-    min-width: 130px;
+    min-width: 190px;
     box-shadow: var(--shadow-sm);
 }
 

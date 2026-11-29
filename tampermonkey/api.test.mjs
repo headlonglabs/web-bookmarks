@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 const source = readFileSync(new URL('./src/palette.user.js', import.meta.url), 'utf8');
 const header = readFileSync(new URL('./src/header.txt', import.meta.url), 'utf8');
-const constants = source.slice(source.indexOf('    const APP_URL'), source.indexOf('    // Don\'t show palette'));
+const constants = source.match(/^    const (?:APP_URL|API_BASE) = .*;$/gm).join('\n');
 const requests = source.slice(source.indexOf('    function requestApi('), source.indexOf('    async function getGroups('));
 
 function api(response) {

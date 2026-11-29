@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import type { OpenMultipleMode } from '../lib/openMultiplePreference';
 
 type StartupMode = 'none' | 'prompt' | 'palette';
 
@@ -13,6 +14,8 @@ interface Props {
     optionsOpen: boolean;
     onToggleOptions: () => void;
     onCloseOptions: () => void;
+    openMultipleMode: OpenMultipleMode;
+    onOpenMultipleModeChange: (mode: OpenMultipleMode) => void;
     showHidden: boolean;
     onShowHiddenChange: (value: boolean) => void;
     editMode: boolean;
@@ -42,6 +45,8 @@ export default function Toolbar({
     optionsOpen,
     onToggleOptions,
     onCloseOptions,
+    openMultipleMode,
+    onOpenMultipleModeChange,
     showHidden,
     onShowHiddenChange,
     editMode,
@@ -140,6 +145,28 @@ export default function Toolbar({
                                 onChange={(e) => onShowVisibilityButtonsChange(e.target.checked)}
                             />
                             Visibility
+                        </label>
+                        <div className="dropdown-options-divider" />
+                        <div className="dropdown-options-heading">Open multiple bookmarks</div>
+                        <label className="dropdown-options-item">
+                            <input
+                                type="radio"
+                                className="form-check-input mt-0 me-1"
+                                name="openMultipleMode"
+                                checked={openMultipleMode === 'tabs'}
+                                onChange={() => onOpenMultipleModeChange('tabs')}
+                            />
+                            Browser tabs
+                        </label>
+                        <label className="dropdown-options-item">
+                            <input
+                                type="radio"
+                                className="form-check-input mt-0 me-1"
+                                name="openMultipleMode"
+                                checked={openMultipleMode === 'cards'}
+                                onChange={() => onOpenMultipleModeChange('cards')}
+                            />
+                            Cards page
                         </label>
                         <div className="dropdown-options-divider" />
                         <div className="dropdown-options-heading">Actions</div>

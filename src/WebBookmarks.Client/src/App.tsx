@@ -9,6 +9,7 @@ import { focusPageInput } from './lib/modalFocus';
 import { useStartup } from './hooks/useStartup';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 import { useFirstLoad } from './hooks/useFirstLoad';
+import { useOpenMultiplePreference } from './hooks/useOpenMultiplePreference';
 import PageLoading from './components/PageLoading';
 
 import BookmarkList from './components/BookmarkList';
@@ -137,6 +138,7 @@ export default function App() {
         bookmarks,
         searchFilter,
     );
+    const { mode: openMultipleMode, setMode: setOpenMultipleMode } = useOpenMultiplePreference();
 
     const openFilteredBookmarks = useCallback(
         (newTab = false) => {
@@ -307,6 +309,8 @@ export default function App() {
                     optionsOpen={optionsOpen}
                     onToggleOptions={() => setOptionsOpen((v) => !v)}
                     onCloseOptions={() => setOptionsOpen(false)}
+                    openMultipleMode={openMultipleMode}
+                    onOpenMultipleModeChange={setOpenMultipleMode}
                     showHidden={showHidden}
                     onShowHiddenChange={setShowHidden}
                     editMode={editMode}

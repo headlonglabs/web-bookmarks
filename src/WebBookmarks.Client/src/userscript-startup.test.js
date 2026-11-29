@@ -63,6 +63,7 @@ function page({
         GM_setValue: (key, value) => values.set(key, value),
         GM_xmlhttpRequest: (options) => requests.push(options),
         GM_registerMenuCommand: (label, callback) => menus.push({ label, callback }),
+        GM_unregisterMenuCommand: vi.fn(),
         GM_openInTab: vi.fn(),
         matchMedia: () => ({ matches: false }),
     });
@@ -96,6 +97,65 @@ afterEach(() => {
 });
 
 describe('userscript startup during page loading', () => {
+    it.each([
+        'https://web-bookmarks.jimlertech.com',
+        'http://192.168.2.14:8792',
+        'https://jimbrownhome1.tail8ad282.ts.net:8792',
+    ])('announces a saved preference when the app bridge starts late at %s', async (origin) => {
+        const dom = new JSDOM('<!doctype html><html></html>', {
+            url: origin,
+            runScripts: 'outside-only',
+        });
+        pages.push(dom);
+        const { window } = dom;
+        const record = { mode: 'cards', updatedAt: 1000, version: 1, source: 'userscript' };
+        Object.assign(window, {
+            GM_getValue: () => JSON.stringify(record),
+            GM_setValue: vi.fn(),
+            GM_addValueChangeListener: vi.fn(),
+            GM_registerMenuCommand: vi.fn(),
+            GM_unregisterMenuCommand: vi.fn(),
+        });
+        const messages = [];
+        window.addEventListener('message', (event) => messages.push(event.data));
+        window.eval(bundle);
+        await new Promise((resolve) => window.setTimeout(resolve, 25));
+        expect(messages).toContainEqual({
+            type: 'webbookmarks-open-multiple-sync',
+            record,
+            source: 'userscript',
+        });
+    });
+
+    it('updates the two multi-open menu commands without duplicates', () => {
+        const dom = new JSDOM('<!doctype html><html></html>', {
+            url: 'https://web-bookmarks.jimlertech.com',
+            runScripts: 'outside-only',
+        });
+        pages.push(dom);
+        const { window } = dom;
+        const values = new Map();
+        const menus = new Map();
+        let nextId = 0;
+        Object.assign(window, {
+            GM_getValue: (key, fallback) => values.get(key) ?? fallback,
+            GM_setValue: (key, value) => values.set(key, value),
+            GM_addValueChangeListener: vi.fn(),
+            GM_registerMenuCommand: (label, callback) => {
+                const id = ++nextId;
+                menus.set(id, { label, callback });
+                return id;
+            },
+            GM_unregisterMenuCommand: (id) => menus.delete(id),
+        });
+        window.eval(bundle);
+        [...menus.values()].find((item) => item.label.endsWith('Cards')).callback();
+        expect([...menus.values()].map((item) => item.label)).toEqual([
+            '\u2713 Multi-open: Cards',
+            'Multi-open: Tabs',
+        ]);
+    });
+
     it('opens a group in new tabs in bookmark order', () => {
         const bookmarks = ['a', 'b', 'c'].map((name, index) => ({
             ...bookmark,
@@ -112,6 +172,25 @@ describe('userscript startup during page loading', () => {
         expect(p.window.GM_openInTab.mock.calls).toEqual(
             bookmarks.map((item) => [item.url, { active: true, insert: false }]),
         );
+    });
+
+    it('shows the cards page in the current tab even when a new tab is requested', () => {
+        const bookmarks = [
+            { ...bookmark, name: 'a', url: 'https://a.example' },
+            { ...bookmark, id: 2, name: 'b', url: 'https://b.example' },
+        ];
+        const p = page({ cached: true, cachedBookmarks: bookmarks });
+        p.window.open = vi.fn();
+        p.menus.find((item) => item.label.endsWith('Cards')).callback();
+        p.key();
+        const group = [...p.host().shadowRoot.querySelectorAll('.wbp-item')].find(
+            (row) => row.querySelector('.wbp-item-label').textContent === 'Test',
+        );
+        group.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        expect(p.window.open).not.toHaveBeenCalled();
+        expect([...p.window.document.querySelectorAll('.card')].map((card) =>
+            card.querySelector('.name').textContent,
+        )).toEqual(['a', 'b']);
     });
 
     it('opens a file first when the current tab cannot navigate to it', () => {

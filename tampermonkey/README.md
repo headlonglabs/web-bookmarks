@@ -21,6 +21,42 @@ Number selections use compact ranges, so large ranges do not freeze the page.
 When opening multiple bookmarks, their tabs follow the bookmark list order. In
 current-tab mode, the first bookmark uses the current tab when possible.
 
+## Multiple-bookmark opening
+
+The Tampermonkey menu has **Multi-open: Cards** and **Multi-open: Tabs**
+commands. The selected command has a check mark. Cards opens an intermediate
+page with one safe, escaped link per bookmark; Tabs opens every bookmark
+directly. Cards is the default on iPhone and iPad, while Tabs is the default on
+desktop browsers. A saved selection overrides the device default.
+Cards always opens in the current tab, including when a new tab is requested,
+so the page is immediately visible. Tabs mode continues to use `GM_openInTab`
+with its existing active and insertion behavior.
+
+The selection persists in GM storage under the key
+`webBookmarks.openMultiplePreference` as a JSON record shaped like:
+
+```json
+{ "mode": "cards", "updatedAt": 1730000000000, "version": 1, "source": "userscript" }
+```
+
+The app-origin bridge keeps the GM value synchronized with the app's
+`localStorage` value of the same key and the matching
+`webbookmarks-open-multiple-sync` postMessage record. The message carries only the
+record or a request marker; it never includes bookmark URLs or titles. The script
+accepts only the configured public, LAN and Tailscale Web Bookmarks origins and
+ignores self-echoes to avoid loops.
+
+If the app page is open, the bridge updates both directions. Outside the app page,
+GM storage remains the only persisted source of truth.
+
+The bridge exchanges only the preference record (never bookmark URLs or names)
+and accepts messages only from the configured app origins.
+The app remains usable without the extension; synchronization happens when both
+the app and a compatible userscript are active in that browser profile. Updating
+the app does not update Tampermonkey automatically, so install the rebuilt
+userscript separately. Cards are rendered as an in-memory document in the
+current tab.
+
 ## Architecture — one source of truth
 
 The palette's **pure logic** (wildcard matching, number-selection parsing, URL
@@ -112,3 +148,8 @@ extension's injection timing.
 
 > ⚠️ Always **build before updating the Gist** — otherwise the Gist ships a stale
 > bundle. And bump the version, or Tampermonkey clients won't pick up the change.
+
+> ⚠️ Rollout caveat: the app-side bridge must publish the matching preference record
+> and `localStorage` value. Older app builds keep GM storage as the source of truth
+> until the app page is updated to the same `webbookmarks-open-multiple-sync`
+> protocol.

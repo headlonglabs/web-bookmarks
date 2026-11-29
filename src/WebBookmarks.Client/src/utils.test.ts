@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { sanitizeUrl, escapeHtml, openUrls } from './utils';
+import { sanitizeUrl, escapeHtml, openUrls, renderSafariOpenUrlsPage } from './utils';
 
 // Locks in the XSS guard (fix from ace0af7 / #4): dangerous URL schemes must be
 // neutralized to about:blank, including control-character bypass payloads, while
@@ -77,6 +77,35 @@ describe('openUrls (multi-open, same tab)', () => {
     });
 });
 
+describe('renderSafariOpenUrlsPage', () => {
+    it('renders sanitized, escaped links in order with the return URL and new-tab behavior', () => {
+        const html = renderSafariOpenUrlsPage('https://self.example/?from=<bookmarks>', [
+            { name: '<script>alert("first")</script>', url: 'javascript:alert(1)' },
+            { name: 'Second & last', url: 'https://b.example/?q="safe"' },
+        ]);
+        const document = new DOMParser().parseFromString(html, 'text/html');
+        const cards = [...document.querySelectorAll<HTMLAnchorElement>('.card')];
+
+        expect(document.querySelector('h1')?.textContent).toBe('Open bookmarks');
+        expect(document.querySelector('.back')?.getAttribute('href')).toBe(
+            'https://self.example/?from=<bookmarks>',
+        );
+        expect(cards.map((card) => card.textContent?.trim())).toEqual([
+            '<script>alert("first")</script>↗',
+            'Second & last↗',
+        ]);
+        expect(cards.map((card) => card.getAttribute('href'))).toEqual([
+            'about:blank',
+            'https://b.example/?q="safe"',
+        ]);
+        expect(cards.every((card) => card.target === '_blank')).toBe(true);
+        expect(cards.every((card) => card.rel === 'noopener noreferrer')).toBe(true);
+        expect(document.querySelector('script')).toBeNull();
+        expect(document.querySelector('.note')?.textContent).toContain(
+            'Use Tab to focus a link, then press Enter to open it.',
+        );
+    });
+});
 describe('openUrls (new tabs)', () => {
     afterEach(() => vi.restoreAllMocks());
 

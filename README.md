@@ -32,7 +32,15 @@ A personal bookmark manager with a .NET 9 API, React frontend, and PostgreSQL da
 - **Bookmark visibility** — use the eye icon on a bookmark row to show or hide it without opening the editor
 - **Visibility buttons** — use Options → View → Visibility to show or hide the row eye icons
 - **Prompt mode** — optional browser prompt for quick shortcut-based navigation
+- **Multiple-bookmark opening** — choose Options → Open multiple bookmarks → Browser tabs or Cards page. The choice is stored per browser profile; iPhone/iPad default to Cards page and desktop browsers default to tabs.
 - **Access gate** — Microsoft-only Cloudflare Access protects the public site; Tailscale protects the private app endpoint
+
+The multiple-bookmark preference is synchronized between app `localStorage` and
+the Tampermonkey profile's GM storage when the public app or a configured
+private app address is open. Until a preference is explicitly selected, the app uses
+the device default without saving a synthetic choice. The userscript must be
+updated separately from the app; older script/app versions do not participate in
+the preference bridge.
 
 ## Project Structure
 

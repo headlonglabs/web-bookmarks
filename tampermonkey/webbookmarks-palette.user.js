@@ -1,20 +1,17 @@
 // ==UserScript==
 // @name         WebBookmarks Command Palette
 // @namespace    https://web-bookmarks.jimlertech.com
-// @version      4.9.45
+// @version      4.9.48
 // @description  Press Ctrl+Alt+/ on any page to open the WebBookmarks command palette
 // @match        *://*/*
-// @exclude      http://192.168.50.100:3002/*
-// @exclude      https://192.168.50.100:3000/*
-// @exclude      http://192.168.50.101:3002/*
-// @exclude      https://192.168.50.101:3000/*
-// @exclude      https://www.jimlertech.net/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
 // @grant        GM_openInTab
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
 // @connect      web-bookmarks.jimlertech.com
 // @connect      yellow-field-eef5.cloudflareaccess.com
 // @run-at       document-start
@@ -263,12 +260,286 @@
     return entries;
   }
 
+  // ../src/WebBookmarks.Client/src/utils.ts
+  var HTML_ESCAPES = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  };
+  function escapeHtml(value) {
+    return value.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+  }
+  function renderSafariOpenUrlsPage(selfUrl, items) {
+    const safeSelfUrl = escapeHtml(sanitizeUrl(selfUrl));
+    const cards = items.map((item) => {
+      const safeUrl = escapeHtml(sanitizeUrl(item.url));
+      const safeName = escapeHtml(item.name);
+      return `<a class="card" href="${safeUrl}" target="_blank" rel="noopener noreferrer"><span class="name">${safeName}</span><span class="arrow" aria-hidden="true">&#8599;</span></a>`;
+    }).join("");
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Web Bookmarks</title>
+<style>:root{color-scheme:dark;--bg:#020617;--surface:#0f172a;--surface-2:#172033;--line:#293548;--text:#f8fafc;--muted:#a8b4c6;--accent:#3b82f6;--accent-text:#93c5fd;}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif}body{display:flex;min-height:100vh}main{width:min(100% - 24px, 920px);margin:0 auto;padding:32px 0 48px}.back{display:inline-flex;align-items:center;min-height:44px;color:var(--accent-text);text-decoration:none;font-weight:600}.back:focus-visible,.card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}header{padding:36px 0 20px}h1{margin:0;font-size:clamp(28px,4vw,36px);line-height:1.15}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;margin-top:12px}.card{min-height:128px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);text-decoration:none;box-shadow:0 10px 28px rgb(0 0 0 / 20%)}.card:hover{border-color:var(--accent);background:var(--surface-2)}.name{font-size:17px;font-weight:600;overflow-wrap:anywhere}.arrow{flex:none;color:var(--accent-text);font-size:22px}.note{margin-top:24px;color:var(--muted);font-size:13px}@media (max-width:480px){main{width:min(100% - 16px, 920px);padding-top:24px}header{padding-top:18px}.card{min-height:104px;padding:16px 18px}.name{font-size:16px}}</style></head><body><main><a class="back" href="${safeSelfUrl}" aria-label="Return to Web Bookmarks">&#8592;&nbsp; Web Bookmarks</a><header><h1>Open bookmarks</h1></header><div class="grid">${cards}</div><p class="note">Use Tab to focus a link, then press Enter to open it.</p></main></body></html>`;
+  }
+
+  // src/openMultiplePreference.js
+  function compareOpenMultiplePreference(left, right) {
+    if (!left && !right) return 0;
+    if (!left) return -1;
+    if (!right) return 1;
+    if (left.updatedAt !== right.updatedAt) return left.updatedAt - right.updatedAt;
+    if ((left.version ?? 1) !== (right.version ?? 1)) {
+      return (left.version ?? 1) - (right.version ?? 1);
+    }
+    return left.source.localeCompare(right.source) || left.mode.localeCompare(right.mode);
+  }
+  function reconcileOpenMultiplePreferences(appRecord, gmRecord, incomingRecord = null) {
+    const records = [appRecord, gmRecord, incomingRecord].filter(Boolean);
+    const record = records.reduce(
+      (latest, candidate) => compareOpenMultiplePreference(candidate, latest) > 0 ? candidate : latest,
+      null
+    );
+    return {
+      record,
+      writeApp: !!record && compareOpenMultiplePreference(record, appRecord) > 0,
+      writeGM: !!record && compareOpenMultiplePreference(record, gmRecord) > 0
+    };
+  }
+  function nextOpenMultiplePreferenceTimestamp(now, previousRecord) {
+    const clock = Number.isSafeInteger(now) && now > 0 ? now : Date.now();
+    return Math.max(clock, (previousRecord?.updatedAt ?? 0) + 1);
+  }
+
   // src/palette.user.js
   (function() {
     "use strict";
     const APP_URL = "https://web-bookmarks.jimlertech.com";
+    const APP_LOCAL_URL = "http://192.168.2.14:8792";
+    const APP_PRIVATE_URL = "https://jimbrownhome1.tail8ad282.ts.net:8792";
     const API_BASE = APP_URL + "/api/bookmarks";
-    if (location.origin === APP_URL) return;
+    const OPEN_MULTIPLE_PREFERENCE_KEY = "webBookmarks.openMultiplePreference";
+    const OPEN_MULTIPLE_SYNC_MESSAGE = "webbookmarks-open-multiple-sync";
+    const OPEN_MULTIPLE_VERSION = 1;
+    const multiOpenMenuIds = /* @__PURE__ */ new Map();
+    function normalizeOpenMultipleMode(value) {
+      return value === "cards" || value === "tabs" ? value : null;
+    }
+    function buildOpenMultiplePreference(mode, source = "userscript", now = Date.now()) {
+      const normalized = normalizeOpenMultipleMode(mode);
+      if (!normalized) return null;
+      const updatedAt = Number.isFinite(now) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+      return {
+        mode: normalized,
+        updatedAt,
+        version: OPEN_MULTIPLE_VERSION,
+        source: source === "app" ? "app" : "userscript"
+      };
+    }
+    function parseOpenMultiplePreference(rawValue) {
+      if (!rawValue || typeof rawValue !== "object" || Array.isArray(rawValue)) return null;
+      const mode = normalizeOpenMultipleMode(rawValue.mode);
+      if (!mode) return null;
+      const updatedAt = rawValue.updatedAt;
+      const version = rawValue.version ?? OPEN_MULTIPLE_VERSION;
+      if (!Number.isSafeInteger(updatedAt) || updatedAt <= 0 || version !== OPEN_MULTIPLE_VERSION) {
+        return null;
+      }
+      const source = rawValue.source;
+      if (source !== "app" && source !== "userscript") return null;
+      return { mode, updatedAt, version, source };
+    }
+    function parseStoredOpenMultiplePreference(rawValue) {
+      if (typeof rawValue !== "string" || !rawValue.trim()) return null;
+      try {
+        return parseOpenMultiplePreference(JSON.parse(rawValue));
+      } catch (error) {
+        console.error("[WebBookmarks] Invalid stored open-multiple preference:", error);
+        return null;
+      }
+    }
+    function normalizeLegacyOpenMultiplePreference(value) {
+      if (typeof value === "string") {
+        const mode = normalizeOpenMultipleMode(value);
+        return mode ? buildOpenMultiplePreference(mode, "userscript") : null;
+      }
+      return parseOpenMultiplePreference(value);
+    }
+    function defaultOpenMultiplePreference() {
+      return buildOpenMultiplePreference(isIOSDevice2() ? "cards" : "tabs", "userscript");
+    }
+    function getAllowedOpenMultipleOrigins() {
+      return [APP_URL, APP_LOCAL_URL, APP_PRIVATE_URL];
+    }
+    function isAuthorizedOpenMultipleOrigin(origin) {
+      return !!origin && getAllowedOpenMultipleOrigins().includes(origin);
+    }
+    function readStoredGMOpenMultiplePreference() {
+      try {
+        return parseStoredOpenMultiplePreference(GM_getValue(OPEN_MULTIPLE_PREFERENCE_KEY, null));
+      } catch (error) {
+        console.error("[WebBookmarks] Could not read the open-multiple preference:", error);
+        return null;
+      }
+    }
+    function readStoredAppOpenMultiplePreference() {
+      if (!isAuthorizedOpenMultipleOrigin(location.origin)) return null;
+      try {
+        return parseStoredOpenMultiplePreference(localStorage.getItem(OPEN_MULTIPLE_PREFERENCE_KEY));
+      } catch (error) {
+        console.error("[WebBookmarks] Could not read the app open-multiple preference:", error);
+        return null;
+      }
+    }
+    function getStoredOpenMultiplePreference() {
+      const reconciliation = reconcileOpenMultiplePreferences(
+        readStoredAppOpenMultiplePreference(),
+        readStoredGMOpenMultiplePreference()
+      );
+      return reconciliation.record;
+    }
+    function getOpenMultiplePreference() {
+      return getStoredOpenMultiplePreference() || defaultOpenMultiplePreference();
+    }
+    function persistOpenMultiplePreference(record, { writeGM = true, writeLocal = false, notifyBridge = false } = {}) {
+      const normalized = normalizeLegacyOpenMultiplePreference(record) || buildOpenMultiplePreference(record.mode, record.source || "userscript", Date.now());
+      if (!normalized) return false;
+      if (writeGM) {
+        try {
+          GM_setValue(OPEN_MULTIPLE_PREFERENCE_KEY, JSON.stringify(normalized));
+        } catch (err) {
+          console.error("[WebBookmarks] Failed to persist the open-multiple preference:", err);
+          return false;
+        }
+      }
+      if (writeLocal && isAuthorizedOpenMultipleOrigin(location.origin)) {
+        try {
+          localStorage.setItem(OPEN_MULTIPLE_PREFERENCE_KEY, JSON.stringify(normalized));
+        } catch (err) {
+          console.error("[WebBookmarks] Failed to sync the app open-multiple preference:", err);
+          return false;
+        }
+      }
+      if (notifyBridge && isAuthorizedOpenMultipleOrigin(location.origin)) {
+        try {
+          window.postMessage({ type: OPEN_MULTIPLE_SYNC_MESSAGE, record: normalized, source: "userscript" }, location.origin);
+        } catch (err) {
+          console.error("[WebBookmarks] Failed to bridge the open-multiple preference:", err);
+          return false;
+        }
+      }
+      registerMultiOpenModeMenu();
+      return true;
+    }
+    function setOpenMultiplePreference(mode, syncPage = true) {
+      const normalized = normalizeOpenMultipleMode(mode);
+      if (!normalized) return false;
+      const previous = getStoredOpenMultiplePreference();
+      const record = buildOpenMultiplePreference(
+        normalized,
+        "userscript",
+        nextOpenMultiplePreferenceTimestamp(Date.now(), previous)
+      );
+      if (!record) return false;
+      const shouldBridge = syncPage && isAuthorizedOpenMultipleOrigin(location.origin);
+      return persistOpenMultiplePreference(record, {
+        writeGM: true,
+        writeLocal: shouldBridge,
+        notifyBridge: shouldBridge
+      });
+    }
+    function reconcileAndPersistOpenMultiplePreference(incomingRecord = null, notifyBridge = true) {
+      const appRecord = readStoredAppOpenMultiplePreference();
+      const gmRecord = readStoredGMOpenMultiplePreference();
+      const reconciliation = reconcileOpenMultiplePreferences(appRecord, gmRecord, incomingRecord);
+      const { record } = reconciliation;
+      if (!record) return true;
+      let success = true;
+      let appUpdated = false;
+      if (reconciliation.writeGM) {
+        try {
+          GM_setValue(OPEN_MULTIPLE_PREFERENCE_KEY, JSON.stringify(record));
+        } catch (error) {
+          console.error("[WebBookmarks] Failed to reconcile the GM preference:", error);
+          success = false;
+        }
+      }
+      if (reconciliation.writeApp && isAuthorizedOpenMultipleOrigin(location.origin)) {
+        try {
+          localStorage.setItem(OPEN_MULTIPLE_PREFERENCE_KEY, JSON.stringify(record));
+          appUpdated = true;
+        } catch (error) {
+          console.error("[WebBookmarks] Failed to reconcile the app preference:", error);
+          success = false;
+        }
+      }
+      if (notifyBridge && appUpdated && isAuthorizedOpenMultipleOrigin(location.origin)) {
+        try {
+          window.postMessage(
+            { type: OPEN_MULTIPLE_SYNC_MESSAGE, record, source: "userscript" },
+            location.origin
+          );
+        } catch (error) {
+          console.error("[WebBookmarks] Failed to announce the reconciled preference:", error);
+          success = false;
+        }
+      }
+      if (success) registerMultiOpenModeMenu();
+      return success;
+    }
+    function registerMultiOpenModeMenu() {
+      const selected = getOpenMultiplePreference().mode;
+      for (const mode of ["cards", "tabs"]) {
+        const label = (selected === mode ? "✓ " : "") + "Multi-open: " + (mode === "cards" ? "Cards" : "Tabs");
+        const previousId = multiOpenMenuIds.get(mode);
+        if (previousId !== void 0) GM_unregisterMenuCommand(previousId);
+        multiOpenMenuIds.set(mode, GM_registerMenuCommand(label, () => setOpenMultiplePreference(mode)));
+      }
+    }
+    function initializeOpenMultiplePreferenceBridge() {
+      if (isAuthorizedOpenMultipleOrigin(location.origin)) {
+        reconcileAndPersistOpenMultiplePreference(null, false);
+        window.addEventListener("message", (event) => {
+          if (event.source !== window || !isAuthorizedOpenMultipleOrigin(event.origin)) return;
+          if (!event.data || event.data.type !== OPEN_MULTIPLE_SYNC_MESSAGE) return;
+          if (event.data.source === "userscript") return;
+          if (event.data.source !== "app") return;
+          if (event.data.request === true) {
+            reconcileAndPersistOpenMultiplePreference(null, false);
+            const current2 = getStoredOpenMultiplePreference();
+            if (current2) {
+              window.postMessage({ type: OPEN_MULTIPLE_SYNC_MESSAGE, record: current2, source: "userscript" }, location.origin);
+            }
+            return;
+          }
+          const record = parseOpenMultiplePreference(event.data.record);
+          if (!record) return;
+          reconcileAndPersistOpenMultiplePreference(record);
+        });
+        window.addEventListener("storage", (event) => {
+          if (event.key !== OPEN_MULTIPLE_PREFERENCE_KEY) return;
+          const record = parseStoredOpenMultiplePreference(event.newValue);
+          if (!record) return;
+          reconcileAndPersistOpenMultiplePreference(record, false);
+        });
+        const current = getStoredOpenMultiplePreference();
+        window.postMessage(
+          current ? { type: OPEN_MULTIPLE_SYNC_MESSAGE, record: current, source: "userscript" } : { type: OPEN_MULTIPLE_SYNC_MESSAGE, request: true, source: "userscript" },
+          location.origin
+        );
+      }
+      if (typeof GM_addValueChangeListener === "function") {
+        GM_addValueChangeListener(OPEN_MULTIPLE_PREFERENCE_KEY, (_key, _oldValue, newValue) => {
+          const record = parseStoredOpenMultiplePreference(newValue);
+          if (!record) return;
+          reconcileAndPersistOpenMultiplePreference(record);
+        });
+      }
+    }
+    initializeOpenMultiplePreferenceBridge();
+    if (isAuthorizedOpenMultipleOrigin(location.origin)) {
+      registerMultiOpenModeMenu();
+      return;
+    }
     const FONT_CSS = `
         @font-face {
             font-family: 'Roboto Flex';
@@ -672,8 +943,20 @@
         window.location.href = url;
       }
     }
+    const HTML_ESCAPES2 = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+    function escapeHtml2(value) {
+      return String(value).replace(/[&<>"']/g, (character) => HTML_ESCAPES2[character]);
+    }
     function openUrls(items, newTab) {
-      if (items.length === 0) return;
+      if (items.length === 0) return false;
+      const preferredMode = getOpenMultiplePreference().mode;
+      if (items.length > 1 && preferredMode === "cards") {
+        const page = renderSafariOpenUrlsPage(APP_URL, items);
+        document.open();
+        document.write(page);
+        document.close();
+        return true;
+      }
       if (newTab) {
         for (const item of items) {
           GM_openInTab(sanitizeUrl(item.url), { active: true, insert: items.length === 1 });
@@ -687,6 +970,7 @@
         }
         if (!firstIsFile) navigateTo(firstUrl);
       }
+      return !newTab;
     }
     let cachedGroups = null;
     let cachedProfile = null;
@@ -838,7 +1122,7 @@
       }
       return buildPaletteEntries(groups, getMru(getActiveProfile()), actions);
     }
-    function isIOSDevice() {
+    function isIOSDevice2() {
       return /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
     }
     function openPalette(groups, profiles, isLoading) {
@@ -1073,11 +1357,11 @@
             currentProfile,
             entry.group.items.map((b) => b.id)
           );
-          openUrls(
+          const openedInCurrentTab = openUrls(
             entry.group.items.map((b) => ({ name: b.name, url: b.url })),
             newTab
           );
-          if (!newTab) close();
+          if (openedInCurrentTab) close();
         } else if (entry.kind === "bookmark" && entry.bookmark) {
           const targetUrl = resolveBookmarkUrl(entry.bookmark, query);
           recordMru(currentProfile, entry.bookmark.id);
@@ -1168,8 +1452,8 @@
         }
         if (toOpen.length > 0) {
           recordMruMany(currentProfile, ids);
-          openUrls(toOpen, newTab);
-          if (!newTab) close();
+          const openedInCurrentTab = openUrls(toOpen, newTab);
+          if (openedInCurrentTab) close();
           else {
             query = "";
             input.value = "";
@@ -1197,8 +1481,8 @@
         }
         if (toOpen.length > 0) {
           recordMruMany(currentProfile, ids);
-          openUrls(toOpen, newTab);
-          if (!newTab) close();
+          const openedInCurrentTab = openUrls(toOpen, newTab);
+          if (openedInCurrentTab) close();
           else {
             query = "";
             input.value = "";
@@ -1486,7 +1770,7 @@
       window.addEventListener("keydown", keyShield, true);
       window.addEventListener("keyup", keyBlock, true);
       window.addEventListener("keypress", keyBlock, true);
-      (isIOSDevice() ? container : input).focus({ preventScroll: true });
+      (isIOSDevice2() ? container : input).focus({ preventScroll: true });
       render();
       activePaletteHandle = {
         close,
@@ -1531,7 +1815,7 @@
     function restorePaletteHost() {
       if (!paletteOpen || !shadowHost || shadowHost.isConnected || !document.documentElement) return false;
       document.documentElement.appendChild(shadowHost);
-      const target = shadowHost.shadowRoot.querySelector(isIOSDevice() ? ".wbp-container" : ".wbp-input");
+      const target = shadowHost.shadowRoot.querySelector(isIOSDevice2() ? ".wbp-container" : ".wbp-input");
       target.focus({ preventScroll: true });
       return true;
     }
@@ -1603,5 +1887,6 @@
     GM_registerMenuCommand("Open WebBookmarks Palette", () => {
       if (!restorePaletteHost() && !paletteOpen) activatePalette();
     });
+    registerMultiOpenModeMenu();
   })();
 })();

@@ -1,20 +1,17 @@
 // ==UserScript==
 // @name         WebBookmarks Command Palette
 // @namespace    https://web-bookmarks.jimlertech.com
-// @version      4.9.45
+// @version      4.9.48
 // @description  Press Ctrl+Alt+/ on any page to open the WebBookmarks command palette
 // @match        *://*/*
-// @exclude      http://192.168.50.100:3002/*
-// @exclude      https://192.168.50.100:3000/*
-// @exclude      http://192.168.50.101:3002/*
-// @exclude      https://192.168.50.101:3000/*
-// @exclude      https://www.jimlertech.net/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
 // @grant        GM_openInTab
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
 // @connect      web-bookmarks.jimlertech.com
 // @connect      yellow-field-eef5.cloudflareaccess.com
 // @run-at       document-start
