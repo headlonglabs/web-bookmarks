@@ -23,7 +23,7 @@ current-tab mode, the first bookmark uses the current tab when possible.
 
 ## Multiple-bookmark opening
 
-The Tampermonkey menu has **Multi-open: Cards** and **Multi-open: Tabs**
+The Tampermonkey menu has **Multi-open: Tabs** and **Multi-open: Cards**
 commands. The selected command has a check mark. Cards opens an intermediate
 page with one safe, escaped link per bookmark; Tabs opens every bookmark
 directly. Cards is the default on iPhone and iPad, while Tabs is the default on

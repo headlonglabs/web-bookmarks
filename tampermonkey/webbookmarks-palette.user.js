@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebBookmarks Command Palette
 // @namespace    https://web-bookmarks.jimlertech.com
-// @version      4.9.48
+// @version      4.9.49
 // @description  Press Ctrl+Alt+/ on any page to open the WebBookmarks command palette
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
@@ -488,7 +488,7 @@
     }
     function registerMultiOpenModeMenu() {
       const selected = getOpenMultiplePreference().mode;
-      for (const mode of ["cards", "tabs"]) {
+      for (const mode of ["tabs", "cards"]) {
         const label = (selected === mode ? "✓ " : "") + "Multi-open: " + (mode === "cards" ? "Cards" : "Tabs");
         const previousId = multiOpenMenuIds.get(mode);
         if (previousId !== void 0) GM_unregisterMenuCommand(previousId);

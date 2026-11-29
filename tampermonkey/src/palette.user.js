@@ -220,7 +220,7 @@ import {
 
     function registerMultiOpenModeMenu() {
         const selected = getOpenMultiplePreference().mode;
-        for (const mode of ['cards', 'tabs']) {
+        for (const mode of ['tabs', 'cards']) {
             const label = (selected === mode ? '\u2713 ' : '') + 'Multi-open: ' + (mode === 'cards' ? 'Cards' : 'Tabs');
             const previousId = multiOpenMenuIds.get(mode);
             if (previousId !== undefined) GM_unregisterMenuCommand(previousId);

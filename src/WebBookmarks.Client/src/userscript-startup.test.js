@@ -151,8 +151,8 @@ describe('userscript startup during page loading', () => {
         window.eval(bundle);
         [...menus.values()].find((item) => item.label.endsWith('Cards')).callback();
         expect([...menus.values()].map((item) => item.label)).toEqual([
-            '\u2713 Multi-open: Cards',
             'Multi-open: Tabs',
+            '\u2713 Multi-open: Cards',
         ]);
     });
 
