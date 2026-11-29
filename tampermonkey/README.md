@@ -19,7 +19,9 @@ creates a document, or while the page blocks the browser's main thread.
 Number selections use compact ranges, so large ranges do not freeze the page.
 
 When opening multiple bookmarks, their tabs follow the bookmark list order. In
-current-tab mode, the first bookmark uses the current tab when possible.
+new-tab mode, the first bookmark is requested as active and the rest open in
+the background. In current-tab mode, the first bookmark uses the current tab
+when possible.
 
 ## Multiple-bookmark opening
 
@@ -114,7 +116,24 @@ The `@updateURL` / `@downloadURL` in `header.txt` point to the latest release.
 Tampermonkey only auto-updates a client when `@version` **increases**.
 
 Releases use the `tampermonkey-v<version>` tag pattern. The Gist previously used
-for distribution is retained as a migration bridge for existing installs.
+for distribution is retained as a migration bridge for existing installs. The
+publisher updates the Gist from the release asset and verifies its bytes.
+
+### If updates aren't detected
+
+In Tampermonkey's dashboard, open the script's **Settings** tab and enable
+**Check for updates** under **Updates**. Also check the extension's update
+interval and automatic installation settings. In the dashboard, look for a
+local-modification indicator: Tampermonkey may stop automatic updates after
+the script is edited locally, even when the update checkbox appears enabled.
+Install the [latest released script](https://gist.githubusercontent.com/purduepete/7e7bb1d0855d688bf683069e786ac524/raw/webbookmarks-palette.user.js)
+and accept the update to replace local edits. Don't delete the existing script,
+since doing so can remove its saved preferences. Keep edits in the repository,
+not the Tampermonkey editor.
+
+To check immediately, use Tampermonkey's **Utilities > Check for userscript
+updates**. The script's version should match the latest release. Tampermonkey's
+update schedule and browser profile settings govern future checks.
 
 ## Publish checklist (any userscript change)
 
@@ -131,23 +150,25 @@ for distribution is retained as a migration bridge for existing installs.
    ```
 
 The command requires PowerShell 7.5+, GitHub CLI repository access, the sibling
-`solution-deploy` checkout and key-only SSH access to the release-record folder
-on `jimbrownhome1`. It checks the committed bundle's metadata, requires
+`solution-deploy` checkout, GitHub Gist write access, and key-only SSH access to
+the release-record folder on `jimbrownhome1`. If `GITHUB_TOKEN` or `GH_TOKEN`
+overrides a stored `gh` credential without Gist write access, remove that
+environment variable in the publishing process or use a token with both
+repository and Gist access. It checks the committed bundle's metadata, requires
 a version increase for changed content, creates and verifies a tagged GitHub
-Release before recording the `tampermonkey` component in Solution Directory.
+Release, updates and verifies the Gist, and then records the `tampermonkey`
+component in Solution Directory.
 The hosted app's `web` release record is unchanged.
 
-If publication succeeded but recording failed, rerun the same command. Identical
-content is verified and recorded without creating another release. Use
-`-VerifyOnly` with its source `-Commit` to record an existing release.
+If publication succeeded but updating the Gist or recording failed, fix the
+error and rerun the same command. Identical release content is verified without
+creating another release. Use `-VerifyOnly` with its source `-Commit` to verify
+the release and Gist and record an existing release without updating either.
 
 Before publishing, test the rebuilt userscript in Tampermonkey on a page that
 loads slowly. Confirm the shortcut opens the palette while loading is still
 pending. Automated browser fixtures use mocked GM APIs and don't verify the
 extension's injection timing.
-
-> ⚠️ Always **build before updating the Gist** — otherwise the Gist ships a stale
-> bundle. And bump the version, or Tampermonkey clients won't pick up the change.
 
 > ⚠️ Rollout caveat: the app-side bridge must publish the matching preference record
 > and `localStorage` value. Older app builds keep GM storage as the source of truth

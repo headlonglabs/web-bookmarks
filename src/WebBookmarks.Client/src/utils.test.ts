@@ -48,6 +48,7 @@ describe('openUrls (multi-open, same tab)', () => {
 
     it('opens the remaining URLs synchronously and navigates to the first', () => {
         const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        const focus = vi.spyOn(window, 'focus').mockImplementation(() => {});
         const setHref = vi.fn();
         Object.defineProperty(window, 'location', {
             configurable: true,
@@ -73,6 +74,7 @@ describe('openUrls (multi-open, same tab)', () => {
         expect(open).toHaveBeenCalledTimes(2);
         expect(open).toHaveBeenNthCalledWith(1, 'https://b.example', '_blank', 'noopener');
         expect(open).toHaveBeenNthCalledWith(2, 'https://c.example', '_blank', 'noopener');
+        expect(focus).toHaveBeenCalledOnce();
         expect(setHref).toHaveBeenCalledWith('https://a.example');
     });
 });
@@ -109,8 +111,13 @@ describe('renderSafariOpenUrlsPage', () => {
 describe('openUrls (new tabs)', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('opens bookmarks in list order', () => {
-        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    it('opens bookmarks in list order and requests focus on the first tab', () => {
+        const firstTab = Object.create(window) as Window;
+        Object.defineProperty(firstTab, 'opener', { value: window, writable: true });
+        Object.defineProperty(firstTab, 'location', { value: { href: '' } });
+        const focus = vi.fn();
+        Object.defineProperty(firstTab, 'focus', { value: focus });
+        const open = vi.spyOn(window, 'open').mockReturnValueOnce(firstTab).mockReturnValue(null);
         openUrls(
             [
                 { name: 'a', url: 'https://a.example' },
@@ -120,10 +127,23 @@ describe('openUrls (new tabs)', () => {
             true,
         );
         expect(open.mock.calls.map(([url]) => url)).toEqual([
-            'https://a.example',
+            'about:blank',
             'https://b.example',
             'https://c.example',
         ]);
+        expect(firstTab.opener).toBeNull();
+        expect(firstTab.location.href).toBe('https://a.example');
+        expect(open).toHaveBeenNthCalledWith(2, 'https://b.example', '_blank', 'noopener');
+        expect(open).toHaveBeenNthCalledWith(3, 'https://c.example', '_blank', 'noopener');
+        expect(focus).toHaveBeenCalledOnce();
+    });
+
+    it('reports a blocked first tab and still attempts the remaining tabs', () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        openUrls([{ name: 'a', url: 'https://a.example' }, { name: 'b', url: 'https://b.example' }], true);
+        expect(open).toHaveBeenNthCalledWith(2, 'https://b.example', '_blank', 'noopener');
+        expect(warn).toHaveBeenCalledOnce();
     });
 });
 

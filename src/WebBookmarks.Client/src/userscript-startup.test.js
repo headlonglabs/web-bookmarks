@@ -170,7 +170,7 @@ describe('userscript startup during page loading', () => {
         );
         group.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
         expect(p.window.GM_openInTab.mock.calls).toEqual(
-            bookmarks.map((item) => [item.url, { active: true, insert: false }]),
+            bookmarks.map((item, index) => [item.url, { active: index === 0, insert: false }]),
         );
     });
 

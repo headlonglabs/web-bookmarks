@@ -745,8 +745,8 @@ import {
             return true;
         }
         if (newTab) {
-            for (const item of items) {
-                GM_openInTab(sanitizeUrl(item.url), { active: true, insert: items.length === 1 });
+            for (let i = 0; i < items.length; i++) {
+                GM_openInTab(sanitizeUrl(items[i].url), { active: i === 0, insert: items.length === 1 });
             }
         } else {
             const firstUrl = sanitizeUrl(items[0].url);

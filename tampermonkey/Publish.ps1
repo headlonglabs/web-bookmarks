@@ -11,6 +11,7 @@ Set-StrictMode -Version Latest
 $script:GitHubRepository = 'jimlertech/web-bookmarks'
 $script:ReleaseTagPrefix = 'tampermonkey-v'
 $script:BundleName = 'webbookmarks-palette.user.js'
+$script:GistId = '7e7bb1d0855d688bf683069e786ac524'
 
 function Invoke-UserscriptTool {
     param([string]$Name, [string[]]$Arguments, [string]$Repository, [switch]$Capture)
@@ -52,6 +53,39 @@ function Get-UserscriptRaw {
 function Get-UserscriptLatestRaw {
     $uri = "https://github.com/$script:GitHubRepository/releases/latest/download/$script:BundleName"
     ConvertTo-UserscriptText (Invoke-WebRequest -Uri $uri -TimeoutSec 30).Content
+}
+
+function Get-UserscriptUrlBytes {
+    param([uri]$Uri)
+    $client = [Net.Http.HttpClient]::new()
+    try {
+        $client.Timeout = [TimeSpan]::FromSeconds(30)
+        return ,$client.GetByteArrayAsync($Uri).GetAwaiter().GetResult()
+    } finally {
+        $client.Dispose()
+    }
+}
+
+function Get-UserscriptReleaseBytes {
+    param([string]$Tag)
+    Get-UserscriptUrlBytes "https://github.com/$script:GitHubRepository/releases/download/$Tag/$script:BundleName"
+}
+
+function Get-UserscriptGistBytes {
+    param([string]$Repository)
+    $json = Invoke-UserscriptTool gh @('api', "gists/$script:GistId") $Repository -Capture
+    $gist = $json | ConvertFrom-Json -AsHashtable
+    $uri = [uri]$gist.files[$script:BundleName].raw_url
+    if ($uri.Scheme -cne 'https' -or $uri.Host -cne 'gist.githubusercontent.com') {
+        throw 'Gist API returned an invalid raw userscript URL.'
+    }
+    Get-UserscriptUrlBytes $uri
+}
+
+function Test-UserscriptBytesEqual {
+    param([byte[]]$First, [byte[]]$Second)
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($First)) -ceq
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Second))
 }
 
 function Get-UserscriptVersion {
@@ -113,6 +147,22 @@ function Invoke-UserscriptRelease {
         if ($published -cne $bundle) { throw 'GitHub Release asset did not verify against the committed bundle. Nothing was recorded.' }
         $latest = (Get-UserscriptLatestRaw).Replace("`r`n", "`n")
         if ($latest -cne $bundle) { throw 'Latest GitHub Release URL did not verify against the committed bundle. Nothing was recorded.' }
+        $releaseBytes = Get-UserscriptReleaseBytes $releaseTag
+        if ((ConvertTo-UserscriptText $releaseBytes).Replace("`r`n", "`n") -cne $bundle) {
+            throw 'GitHub Release asset did not verify against the committed bundle. Nothing was recorded.'
+        }
+        $gistBytes = Get-UserscriptGistBytes $Repository
+        if (-not (Test-UserscriptBytesEqual $gistBytes $releaseBytes)) {
+            if ($VerifyOnly) { throw 'Gist differs from the release asset. Nothing was recorded.' }
+            $gistPath = Join-Path $temporary $script:BundleName
+            [IO.File]::WriteAllBytes($gistPath, $releaseBytes)
+            Invoke-UserscriptTool gh @('gist', 'edit', $script:GistId, '--filename', $script:BundleName,
+                $gistPath) $Repository
+            $gistBytes = Get-UserscriptGistBytes $Repository
+            if (-not (Test-UserscriptBytesEqual $gistBytes $releaseBytes)) {
+                throw 'Gist did not verify against the release asset. Nothing was recorded.'
+            }
+        }
         $completed = [DateTimeOffset]::Parse([string]$release.publishedAt).ToLocalTime().ToString('o')
         $record = @{
             app = 'web-bookmarks'

@@ -24,6 +24,9 @@ Describe 'Userscript publication and release records' {
         $script:latestTag = $script:releaseDetails.tagName
         $script:releaseList = @(@{ tagName = $script:releaseDetails.tagName; publishedAt = $script:releaseDetails.publishedAt })
         $script:createRelease = $false
+        $script:updateGist = $false
+        $script:gistBytes = [Text.Encoding]::UTF8.GetBytes($script:bundleText)
+        $script:skipGistUpdate = $false
         $script:failReleaseCreation = $false
         $script:skipReleaseUpdate = $false
         $script:records = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
@@ -53,6 +56,11 @@ Describe 'Userscript publication and release records' {
                     $script:remoteText = $script:bundleText
                     $script:latestText = $script:bundleText
                 }
+            } elseif ($Name -eq 'gh' -and $Arguments[0] -eq 'gist' -and $Arguments[1] -eq 'edit') {
+                $script:updateGist = $true
+                if (-not $script:skipGistUpdate) {
+                    $script:gistBytes = [IO.File]::ReadAllBytes($Arguments[-1])
+                }
             } else { throw "Unexpected tool $Name" }
         }
         Mock Get-UserscriptReleases { $script:releaseList }
@@ -60,6 +68,8 @@ Describe 'Userscript publication and release records' {
         Mock Get-UserscriptLatestTag { $script:latestTag }
         Mock Get-UserscriptRaw { $script:remoteText }
         Mock Get-UserscriptLatestRaw { $script:latestText }
+        Mock Get-UserscriptReleaseBytes { return ,[Text.Encoding]::UTF8.GetBytes($script:remoteText) }
+        Mock Get-UserscriptGistBytes { return ,$script:gistBytes }
     }
 
     It 'records an existing release with its real publication time without uploading' {
@@ -83,6 +93,44 @@ Describe 'Userscript publication and release records' {
         $script:createRelease | Should Be $true
         (Read-DeploymentJson (Join-Path $script:records 'web-bookmarks--tampermonkey.json')).releaseTag | Should Be 'tampermonkey-v4.9.39'
         Assert-MockCalled Invoke-UserscriptTool -Times 1 -Exactly -Scope It -ParameterFilter { $Name -eq 'gh' -and $Arguments[1] -eq 'create' }
+    }
+
+    It 'updates a stale Gist with the release asset bytes before recording' {
+        $script:gistBytes = [Text.Encoding]::UTF8.GetBytes($script:remoteText)
+        Invoke-UserscriptRelease $root HEAD -RecordDirectory $script:records | Out-Null
+        $script:updateGist | Should Be $true
+        (Test-UserscriptBytesEqual $script:gistBytes ([Text.Encoding]::UTF8.GetBytes($script:bundleText))) | Should Be $true
+        Test-Path (Join-Path $script:records 'web-bookmarks--tampermonkey.json') | Should Be $true
+    }
+
+    It 'copies the exact release bytes when their line endings differ from the committed bundle' {
+        $script:releaseDetails.tagName = 'tampermonkey-v4.9.39'
+        $script:latestTag = $script:releaseDetails.tagName
+        $script:releaseList = @(@{ tagName = $script:releaseDetails.tagName; publishedAt = $script:releaseDetails.publishedAt })
+        $script:remoteText = $script:bundleText.Replace("`n", "`r`n")
+        $script:latestText = $script:remoteText
+        Invoke-UserscriptRelease $root HEAD -RecordDirectory $script:records | Out-Null
+        $script:updateGist | Should Be $true
+        (Test-UserscriptBytesEqual $script:gistBytes ([Text.Encoding]::UTF8.GetBytes($script:remoteText))) | Should Be $true
+    }
+
+    It 'does not record when a Gist update fails verification' {
+        $script:gistBytes = [Text.Encoding]::UTF8.GetBytes($script:remoteText)
+        $script:skipGistUpdate = $true
+        Assert-PublishThrows { Invoke-UserscriptRelease $root HEAD -RecordDirectory $script:records } '*Gist did not verify*'
+        Test-Path $script:records | Should Be $false
+    }
+
+    It 'does not modify a stale Gist in verify-only mode' {
+        $script:releaseDetails.tagName = 'tampermonkey-v4.9.39'
+        $script:latestTag = $script:releaseDetails.tagName
+        $script:releaseList = @(@{ tagName = $script:releaseDetails.tagName; publishedAt = $script:releaseDetails.publishedAt })
+        $script:remoteText = $script:bundleText
+        $script:latestText = $script:bundleText
+        $script:gistBytes = [Text.Encoding]::UTF8.GetBytes('stale Gist')
+        Assert-PublishThrows { Invoke-UserscriptRelease $root HEAD -VerifyOnly -RecordDirectory $script:records } '*Gist differs*'
+        $script:updateGist | Should Be $false
+        Test-Path $script:records | Should Be $false
     }
 
     It 'accepts identical content with CRLF without republishing' {

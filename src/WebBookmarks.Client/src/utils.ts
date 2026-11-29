@@ -57,17 +57,28 @@ export function openUrls(items: { name: string; url: string }[], openInNewTab = 
         }
         writeCardsPage(window, html);
     } else if (openInNewTab) {
-        let win: Window | null = null;
-        for (const item of items) {
-            win = window.open(sanitizeUrl(item.url), '_blank', 'noopener');
+        if (items.length === 1) {
+            window.open(sanitizeUrl(items[0].url), '_blank', 'noopener');
+            return;
         }
-        win?.focus();
+        const firstTab = window.open('about:blank', '_blank');
+        if (firstTab) {
+            firstTab.opener = null;
+            firstTab.location.href = sanitizeUrl(items[0].url);
+        } else {
+            console.warn('[WebBookmarks] The first bookmark tab could not be opened.');
+        }
+        for (let i = 1; i < items.length; i++) {
+            window.open(sanitizeUrl(items[i].url), '_blank', 'noopener');
+        }
+        firstTab?.focus();
     } else {
         // Keep popup requests in the click's user-gesture stack. Browsers may
         // still require popup permission to open more than one tab.
         for (let i = 1; i < items.length; i++) {
             window.open(sanitizeUrl(items[i].url), '_blank', 'noopener');
         }
+        if (items.length > 1) window.focus();
         window.location.href = sanitizeUrl(items[0].url);
     }
 }

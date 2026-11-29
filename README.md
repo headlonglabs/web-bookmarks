@@ -33,6 +33,7 @@ A personal bookmark manager with a .NET 9 API, React frontend, and PostgreSQL da
 - **Visibility buttons** — use Options → View → Visibility to show or hide the row eye icons
 - **Prompt mode** — optional browser prompt for quick shortcut-based navigation
 - **Multiple-bookmark opening** — choose Options → Open multiple bookmarks → Browser tabs or Cards page. The choice is stored per browser profile; iPhone/iPad default to Cards page and desktop browsers default to tabs.
+- When opening multiple bookmarks in browser tabs, Web Bookmarks requests focus on the first bookmark's tab. Browsers may ignore the focus request.
 - **Access gate** — Microsoft-only Cloudflare Access protects the public site; Tailscale protects the private app endpoint
 
 The multiple-bookmark preference is synchronized between app `localStorage` and
