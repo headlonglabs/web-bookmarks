@@ -5,6 +5,7 @@ import ImportModal from './ImportModal';
 import BulkEditModal from './BulkEditModal';
 import CommandPalette from './CommandPalette';
 import ConfirmModal from './ConfirmModal';
+import type { OpenMultipleMode } from '../lib/openMultiplePreference';
 
 type StartupMode = 'none' | 'prompt' | 'palette';
 
@@ -13,6 +14,7 @@ interface Props {
     profiles: string[];
     disabledProfiles: Set<string>;
     activeProfile: string;
+    openMultipleMode: OpenMultipleMode;
     onReload: () => void;
     onSelectProfile: (profile: string) => void;
 
@@ -55,6 +57,7 @@ export default function AppModals({
     profiles,
     disabledProfiles,
     activeProfile,
+    openMultipleMode,
     onReload,
     onSelectProfile,
     modalOpen,
@@ -147,6 +150,7 @@ export default function AppModals({
                     }}
                     profiles={profiles.filter((p) => !disabledProfiles.has(p))}
                     activeProfile={activeProfile}
+                    openMultipleMode={openMultipleMode}
                     isPaletteMode={startupMode === 'palette'}
                 />
             )}

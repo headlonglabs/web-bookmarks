@@ -263,6 +263,7 @@ export default function App() {
                         title="Quick command"
                         message="Type `help` for a list of commands:"
                         placeholder="Enter a shortcut…"
+                        openMultipleMode={openMultipleMode}
                         onSubmit={handlePromptSubmit}
                         onCancel={handlePromptCancel}
                     />
@@ -294,6 +295,7 @@ export default function App() {
                     disabledProfiles={disabledProfiles}
                     activeProfile={activeProfile}
                     onProfileChange={handleProfileChange}
+                    openMultipleMode={openMultipleMode}
                 />
                 <Toolbar
                     searchInputRef={bookmarkInputRef}
@@ -346,6 +348,7 @@ export default function App() {
                 profiles={profiles}
                 disabledProfiles={disabledProfiles}
                 activeProfile={activeProfile}
+                openMultipleMode={openMultipleMode}
                 onReload={reload}
                 onSelectProfile={handleProfileChange}
                 modalOpen={modalOpen}

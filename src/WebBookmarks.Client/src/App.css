@@ -1135,12 +1135,50 @@ td.col3 {
 
 .profile-tabs {
     display: flex;
+    align-items: center;
     gap: 0;
     margin-bottom: 12px;
     border-bottom: 1px solid var(--line);
 }
 
+.profile-tab-group {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.profile-tab-group::-webkit-scrollbar {
+    display: none;
+}
+
+.open-multiple-indicator {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    color: var(--dim);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.profile-tabs > .open-multiple-indicator {
+    padding: 0 12px;
+}
+
+.prompt-open-multiple {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 8px;
+}
+
 .profile-tab {
+    flex: 0 0 auto;
     padding: 8px 20px;
     font-size: 13px;
     font-weight: 500;
@@ -1611,11 +1649,17 @@ select.bulk-edit-input option:checked {
 
 .palette-profile-tabs {
     display: flex;
+    align-items: center;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
 }
 
+.palette-profile-tabs > .open-multiple-indicator {
+    padding: 0 12px;
+}
+
 .palette-profile-tab {
+    flex: 0 0 auto;
     padding: 6px 16px;
     font-size: 12px;
     font-weight: 500;

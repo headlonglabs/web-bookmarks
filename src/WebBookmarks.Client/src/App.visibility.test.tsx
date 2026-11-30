@@ -73,6 +73,32 @@ function button(label: string): HTMLButtonElement {
     return element;
 }
 
+it('shows the selected multiple-bookmark mode on the landing page and palette with one profile', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+    const indicator = (selector: string) => host.querySelector(selector)?.textContent;
+    expect(indicator('.profile-tabs .open-multiple-indicator')).toBe('Browser tabs');
+    expect(host.querySelectorAll('.profile-tabs button')).toHaveLength(0);
+
+    await act(async () => button('Options').click());
+    const cards = [...host.querySelectorAll('label')]
+        .find((label) => label.textContent?.trim() === 'Cards page')
+        ?.querySelector('input');
+    if (!cards) throw new Error('Missing Cards page option');
+    await act(async () => cards.click());
+    expect(indicator('.profile-tabs .open-multiple-indicator')).toBe('Cards page');
+
+    const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: vi.fn(), configurable: true });
+    try {
+        await act(async () => button('Command Palette').click());
+        expect(indicator('.palette-profile-tabs .open-multiple-indicator')).toBe('Cards page');
+        expect(host.querySelectorAll('.palette-profile-tabs button')).toHaveLength(0);
+    } finally {
+        if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView);
+        else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+});
+
 it('shows and hides visibility controls independently of Edit and Hidden', async () => {
     await act(async () => button('Options').click());
     const checkbox = (text: string) => {

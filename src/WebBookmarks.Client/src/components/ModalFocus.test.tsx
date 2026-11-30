@@ -11,6 +11,21 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it('updates the prompt indicator when the multiple-bookmark mode changes', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const render = (mode: 'tabs' | 'cards') => (
+        <PromptModal message="Shortcut" openMultipleMode={mode} onSubmit={vi.fn()} onCancel={vi.fn()} />
+    );
+    act(() => root.render(render('tabs')));
+    expect(host.querySelector('.prompt-open-multiple')?.textContent).toBe('Browser tabs');
+    act(() => root.render(render('cards')));
+    expect(host.querySelector('.prompt-open-multiple')?.textContent).toBe('Cards page');
+    act(() => root.unmount());
+});
+
 describe('modal-open focus', () => {
     it.each([
         ['desktop', 'Windows', 'Win32', 0, false],
@@ -30,6 +45,7 @@ describe('modal-open focus', () => {
             root.render(
                 <PromptModal
                     message="Shortcut"
+                    openMultipleMode="tabs"
                     initialValue="test"
                     onSubmit={vi.fn()}
                     onCancel={vi.fn()}

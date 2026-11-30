@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
 import { focusModalInput, isIOSDevice } from '../lib/modalFocus';
+import type { OpenMultipleMode } from '../lib/openMultiplePreference';
+import OpenMultipleIndicator from './OpenMultipleIndicator';
 
 interface Props {
     message: string;
+    openMultipleMode: OpenMultipleMode;
     title?: string;
     placeholder?: string;
     initialValue?: string;
@@ -15,6 +18,7 @@ interface Props {
 
 export default function PromptModal({
     message,
+    openMultipleMode,
     title = 'Enter a command',
     placeholder = '',
     initialValue = '',
@@ -50,6 +54,9 @@ export default function PromptModal({
                             value={value}
                             onChange={(e) => setValue(e.target.value)}
                         />
+                        <div className="prompt-open-multiple">
+                            <OpenMultipleIndicator mode={openMultipleMode} />
+                        </div>
                     </div>
                 </div>
                 <div className="modal-footer-custom">

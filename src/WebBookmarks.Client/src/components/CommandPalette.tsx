@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useMemo, useCallback, memo, type ReactElem
 import type { WebBookmarksItem, BookmarkGroup } from '../types';
 import { openUrls, sanitizeUrl, resolveBookmarkUrl } from '../utils';
 import { focusModalInput } from '../lib/modalFocus';
+import type { OpenMultipleMode } from '../lib/openMultiplePreference';
+import OpenMultipleIndicator from './OpenMultipleIndicator';
 import type { PaletteEntry, MruEntry, NumberSelection } from '../palette-core';
 import {
     detectNumberSelection,
@@ -18,6 +20,7 @@ interface Props {
     onAction: (action: string, payload?: string) => void;
     profiles: string[];
     activeProfile: string;
+    openMultipleMode: OpenMultipleMode;
     isPaletteMode: boolean;
 }
 
@@ -215,6 +218,7 @@ export default function CommandPalette({
     onAction,
     profiles,
     activeProfile,
+    openMultipleMode,
     isPaletteMode,
 }: Props) {
     const [query, setQuery] = useState('');
@@ -707,21 +711,23 @@ export default function CommandPalette({
                         }}
                     />
                 </form>
-                {(profiles.length > 1 || isPaletteMode) && (
-                    <div className="palette-profile-tabs">
-                        {profiles
-                            .filter((p) => p !== 'all')
-                            .map((p) => (
-                                <button
-                                    key={p}
-                                    className={`palette-profile-tab${p === activeProfile ? ' palette-profile-tab-active' : ''}`}
-                                    onClick={() => onAction('select-profile', p)}
-                                >
-                                    {p}
-                                </button>
-                            ))}
+                <div className="palette-profile-tabs">
+                    <div className="profile-tab-group">
+                        {(profiles.length > 1 || isPaletteMode) &&
+                            profiles
+                                .filter((p) => p !== 'all')
+                                .map((p) => (
+                                    <button
+                                        key={p}
+                                        className={`palette-profile-tab${p === activeProfile ? ' palette-profile-tab-active' : ''}`}
+                                        onClick={() => onAction('select-profile', p)}
+                                    >
+                                        {p}
+                                    </button>
+                                ))}
                     </div>
-                )}
+                    <OpenMultipleIndicator mode={openMultipleMode} />
+                </div>
                 <div className="palette-list" ref={listRef}>
                     {displayList.length === 0 && <div className="palette-empty">No matches</div>}
                     {displayList.map((entry, i) => {
