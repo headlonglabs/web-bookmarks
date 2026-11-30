@@ -32,9 +32,10 @@ directly. Cards is the default on iPhone and iPad, while Tabs is the default on
 desktop browsers. A saved selection overrides the device default.
 The palette shows the current mode at the right of the profile row, including
 when no profile tabs are shown.
-Cards always opens in the current tab, including when a new tab is requested,
-so the page is immediately visible. Tabs mode continues to use `GM_openInTab`
-with its existing active and insertion behavior.
+Cards opens in the current tab by default. Ctrl+Enter or the new-tab control
+opens it in a separate tab. If the browser blocks that tab, the current page
+stays open and the userscript logs a warning. Tabs mode continues to use
+`GM_openInTab` with its existing active and insertion behavior.
 
 The selection persists in GM storage under the key
 `webBookmarks.openMultiplePreference` as a JSON record shaped like:
@@ -58,8 +59,7 @@ and accepts messages only from the configured app origins.
 The app remains usable without the extension; synchronization happens when both
 the app and a compatible userscript are active in that browser profile. Updating
 the app does not update Tampermonkey automatically, so install the rebuilt
-userscript separately. Cards are rendered as an in-memory document in the
-current tab.
+userscript separately. Cards are rendered as an in-memory document.
 
 ## Architecture — one source of truth
 

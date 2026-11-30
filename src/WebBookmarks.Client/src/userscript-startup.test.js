@@ -206,23 +206,63 @@ describe('userscript startup during page loading', () => {
         );
     });
 
-    it('shows the cards page in the current tab even when a new tab is requested', () => {
+    it('opens the cards page in a new tab on Ctrl+Enter', () => {
         const bookmarks = [
             { ...bookmark, name: 'a', url: 'https://a.example' },
             { ...bookmark, id: 2, name: 'b', url: 'https://b.example' },
         ];
         const p = page({ cached: true, cachedBookmarks: bookmarks });
-        p.window.open = vi.fn();
+        const cards = new JSDOM('<!doctype html><html></html>', { url: 'about:blank' });
+        pages.push(cards);
+        p.window.open = vi.fn(() => cards.window);
+        p.menus.find((item) => item.label.endsWith('Cards')).callback();
+        p.key();
+        const group = [...p.host().shadowRoot.querySelectorAll('.wbp-item')].find(
+            (row) => row.querySelector('.wbp-item-label').textContent === 'Test',
+        );
+        group.dispatchEvent(new p.window.MouseEvent('mouseenter'));
+        p.window.dispatchEvent(new p.window.KeyboardEvent('keydown', {
+            key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true,
+        }));
+        expect(p.window.open).toHaveBeenCalledWith('about:blank', '_blank');
+        expect(p.window.document.querySelector('.card')).toBeNull();
+        expect(cards.window.opener).toBeNull();
+        expect([...cards.window.document.querySelectorAll('.card')].map((card) =>
+            card.querySelector('.name').textContent,
+        )).toEqual(['a', 'b']);
+    });
+
+    it('keeps the current page when the new cards tab is blocked', () => {
+        const p = page({ cached: true, cachedBookmarks: [
+            { ...bookmark, name: 'a' },
+            { ...bookmark, id: 2, name: 'b' },
+        ] });
+        p.window.open = vi.fn(() => null);
+        const warn = vi.spyOn(p.window.console, 'warn').mockImplementation(() => {});
         p.menus.find((item) => item.label.endsWith('Cards')).callback();
         p.key();
         const group = [...p.host().shadowRoot.querySelectorAll('.wbp-item')].find(
             (row) => row.querySelector('.wbp-item-label').textContent === 'Test',
         );
         group.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        expect(warn).toHaveBeenCalledOnce();
+        expect(p.window.document.querySelector('.card')).toBeNull();
+    });
+
+    it('keeps opening the cards page in the current tab by default', () => {
+        const p = page({ cached: true, cachedBookmarks: [
+            { ...bookmark, name: 'a' },
+            { ...bookmark, id: 2, name: 'b' },
+        ] });
+        p.window.open = vi.fn();
+        p.menus.find((item) => item.label.endsWith('Cards')).callback();
+        p.key();
+        const group = [...p.host().shadowRoot.querySelectorAll('.wbp-item')].find(
+            (row) => row.querySelector('.wbp-item-label').textContent === 'Test',
+        );
+        group.click();
         expect(p.window.open).not.toHaveBeenCalled();
-        expect([...p.window.document.querySelectorAll('.card')].map((card) =>
-            card.querySelector('.name').textContent,
-        )).toEqual(['a', 'b']);
+        expect(p.window.document.querySelectorAll('.card')).toHaveLength(2);
     });
 
     it('opens a file first when the current tab cannot navigate to it', () => {

@@ -773,6 +773,23 @@ import {
         const preferredMode = getOpenMultiplePreference().mode;
         if (items.length > 1 && preferredMode === 'cards') {
             const page = renderSafariOpenUrlsPage(APP_URL, items);
+            if (newTab) {
+                const cardWindow = window.open('about:blank', '_blank');
+                if (!cardWindow) {
+                    console.warn('[WebBookmarks] The bookmark cards tab could not be opened.');
+                    return false;
+                }
+                try {
+                    cardWindow.opener = null;
+                    cardWindow.document.open();
+                    cardWindow.document.write(page);
+                    cardWindow.document.close();
+                } catch (error) {
+                    cardWindow.close();
+                    console.error('[WebBookmarks] Could not write the bookmark cards tab:', error);
+                }
+                return false;
+            }
             document.open();
             document.write(page);
             document.close();
