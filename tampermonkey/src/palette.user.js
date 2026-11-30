@@ -787,7 +787,9 @@ import {
                 } catch (error) {
                     cardWindow.close();
                     console.error('[WebBookmarks] Could not write the bookmark cards tab:', error);
+                    return false;
                 }
+                cardWindow.focus();
                 return false;
             }
             document.open();

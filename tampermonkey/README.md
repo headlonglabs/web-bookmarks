@@ -33,8 +33,9 @@ desktop browsers. A saved selection overrides the device default.
 The palette shows the current mode at the right of the profile row, including
 when no profile tabs are shown.
 Cards opens in the current tab by default. Ctrl+Enter or the new-tab control
-opens it in a separate tab. If the browser blocks that tab, the current page
-stays open and the userscript logs a warning. Tabs mode continues to use
+opens it in a separate tab and requests focus. Browsers may ignore the focus
+request. If the browser blocks that tab, the current page stays open and the
+userscript logs a warning. Tabs mode continues to use
 `GM_openInTab` with its existing active and insertion behavior.
 
 The selection persists in GM storage under the key

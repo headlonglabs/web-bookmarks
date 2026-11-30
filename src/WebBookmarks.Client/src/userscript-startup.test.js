@@ -214,6 +214,7 @@ describe('userscript startup during page loading', () => {
         const p = page({ cached: true, cachedBookmarks: bookmarks });
         const cards = new JSDOM('<!doctype html><html></html>', { url: 'about:blank' });
         pages.push(cards);
+        cards.window.focus = vi.fn();
         p.window.open = vi.fn(() => cards.window);
         p.menus.find((item) => item.label.endsWith('Cards')).callback();
         p.key();
@@ -227,6 +228,7 @@ describe('userscript startup during page loading', () => {
         expect(p.window.open).toHaveBeenCalledWith('about:blank', '_blank');
         expect(p.window.document.querySelector('.card')).toBeNull();
         expect(cards.window.opener).toBeNull();
+        expect(cards.window.focus).toHaveBeenCalledOnce();
         expect([...cards.window.document.querySelectorAll('.card')].map((card) =>
             card.querySelector('.name').textContent,
         )).toEqual(['a', 'b']);

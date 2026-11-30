@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebBookmarks Command Palette
 // @namespace    https://web-bookmarks.jimlertech.com
-// @version      4.9.53
+// @version      4.9.54
 // @description  Press Ctrl+Alt+/ on any page to open the WebBookmarks command palette
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
@@ -1001,7 +1001,9 @@
           } catch (error) {
             cardWindow.close();
             console.error("[WebBookmarks] Could not write the bookmark cards tab:", error);
+            return false;
           }
+          cardWindow.focus();
           return false;
         }
         document.open();

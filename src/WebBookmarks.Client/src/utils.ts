@@ -45,12 +45,17 @@ export function openUrls(items: { name: string; url: string }[], openInNewTab = 
         if (openInNewTab) {
             const cardWindow = window.open('about:blank', '_blank');
             if (cardWindow) {
+                let written = false;
                 try {
                     writeCardsPage(cardWindow, html);
-                    return;
+                    written = true;
                 } catch (error) {
                     cardWindow.close();
                     console.error('[WebBookmarks] Could not open the bookmark cards page in a new tab:', error);
+                }
+                if (written) {
+                    cardWindow.focus();
+                    return;
                 }
             }
             console.warn('[WebBookmarks] The bookmark cards page was opened in the current tab because the new tab could not be created.');

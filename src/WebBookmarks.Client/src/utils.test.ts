@@ -111,6 +111,28 @@ describe('renderSafariOpenUrlsPage', () => {
 describe('openUrls (new tabs)', () => {
     afterEach(() => vi.restoreAllMocks());
 
+    it('requests focus on the new cards tab', () => {
+        vi.stubGlobal('localStorage', {
+            getItem: () => JSON.stringify({
+                mode: 'cards', updatedAt: 1, version: 1, source: 'app',
+            }),
+        });
+        const frame = document.createElement('iframe');
+        document.body.appendChild(frame);
+        const cardWindow = frame.contentWindow;
+        if (!cardWindow) throw new Error('Could not create cards window');
+        const focus = vi.spyOn(cardWindow, 'focus').mockImplementation(() => {});
+        vi.spyOn(window, 'open').mockReturnValue(cardWindow);
+        try {
+            openUrls([{ name: 'a', url: 'https://a.example' }, { name: 'b', url: 'https://b.example' }], true);
+            expect(cardWindow.document.querySelectorAll('.card')).toHaveLength(2);
+            expect(focus).toHaveBeenCalledOnce();
+        } finally {
+            vi.unstubAllGlobals();
+            frame.remove();
+        }
+    });
+
     it('opens bookmarks in list order and requests focus on the first tab', () => {
         const firstTab = Object.create(window) as Window;
         Object.defineProperty(firstTab, 'opener', { value: window, writable: true });
