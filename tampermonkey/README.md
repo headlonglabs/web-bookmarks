@@ -30,6 +30,8 @@ commands. The selected command has a check mark. Cards opens an intermediate
 page with one safe, escaped link per bookmark; Tabs opens every bookmark
 directly. Cards is the default on iPhone and iPad, while Tabs is the default on
 desktop browsers. A saved selection overrides the device default.
+The palette shows the current mode at the right of the profile row, including
+when no profile tabs are shown.
 Cards always opens in the current tab, including when a new tab is requested,
 so the page is immediately visible. Tabs mode continues to use `GM_openInTab`
 with its existing active and insertion behavior.

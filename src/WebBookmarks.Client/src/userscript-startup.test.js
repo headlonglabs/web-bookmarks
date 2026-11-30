@@ -30,6 +30,7 @@ function page({
     ua = 'Windows',
     platform = 'Win32',
     touches = 0,
+    profiles = null,
 } = {}) {
     const dom = new JSDOM('<!doctype html><html></html>', {
         url: 'https://example.com',
@@ -50,6 +51,8 @@ function page({
     const observers = [];
     const menus = [];
     const values = new Map(cached ? [['bookmarks_home', cachedBookmarks]] : []);
+    if (profiles) values.set('cachedProfiles', profiles);
+    let preferenceListener;
     const NativeObserver = window.MutationObserver;
     window.MutationObserver = class extends NativeObserver {
         constructor(callback) {
@@ -61,6 +64,7 @@ function page({
     Object.assign(window, {
         GM_getValue: (key, fallback) => (values.has(key) ? values.get(key) : fallback),
         GM_setValue: (key, value) => values.set(key, value),
+        GM_addValueChangeListener: (_key, callback) => { preferenceListener = callback; },
         GM_xmlhttpRequest: (options) => requests.push(options),
         GM_registerMenuCommand: (label, callback) => menus.push({ label, callback }),
         GM_unregisterMenuCommand: vi.fn(),
@@ -75,6 +79,13 @@ function page({
         requests,
         observers,
         menus,
+        setRemotePreference(mode) {
+            const key = 'webBookmarks.openMultiplePreference';
+            const record = JSON.stringify({ mode, updatedAt: Date.now() + 10000, version: 1, source: 'app' });
+            const previous = values.get(key);
+            values.set(key, record);
+            preferenceListener(key, previous, record, true);
+        },
         host: () => window.document.getElementById('wbp-shadow-host'),
         key(key = '/', code = 'Slash') {
             window.dispatchEvent(
@@ -97,6 +108,27 @@ afterEach(() => {
 });
 
 describe('userscript startup during page loading', () => {
+    it('shows and updates the multiple-opening mode with or without profile tabs', () => {
+        const p = page({ cached: true, profiles: ['home', 'work'] });
+        p.key();
+        const shadow = p.host().shadowRoot;
+        const indicator = shadow.querySelector('.wbp-open-multiple-indicator');
+        expect(shadow.querySelectorAll('.wbp-profile-tab')).toHaveLength(2);
+        expect(indicator.textContent).toBe('Browser tabs');
+        expect(indicator.getAttribute('aria-label')).toBe('Multiple bookmarks open in Browser tabs');
+        p.menus.find((item) => item.label.endsWith('Cards')).callback();
+        expect(indicator.textContent).toBe('Cards page');
+        p.setRemotePreference('tabs');
+        expect(indicator.textContent).toBe('Browser tabs');
+        p.key('Escape', 'Escape');
+
+        const single = page({ cached: true, profiles: ['home'] });
+        single.menus.find((item) => item.label.endsWith('Cards')).callback();
+        single.key();
+        expect(single.host().shadowRoot.querySelectorAll('.wbp-profile-tab')).toHaveLength(0);
+        expect(single.host().shadowRoot.querySelector('.wbp-open-multiple-indicator').textContent).toBe('Cards page');
+    });
+
     it.each([
         'https://web-bookmarks.jimlertech.com',
         'http://192.168.2.14:8792',

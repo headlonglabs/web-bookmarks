@@ -32,6 +32,7 @@ import {
     const OPEN_MULTIPLE_SYNC_MESSAGE = 'webbookmarks-open-multiple-sync';
     const OPEN_MULTIPLE_VERSION = 1;
     const multiOpenMenuIds = new Map();
+    let updateOpenMultipleIndicator = () => {};
 
     function normalizeOpenMultipleMode(value) {
         return value === 'cards' || value === 'tabs' ? value : null;
@@ -226,6 +227,7 @@ import {
             if (previousId !== undefined) GM_unregisterMenuCommand(previousId);
             multiOpenMenuIds.set(mode, GM_registerMenuCommand(label, () => setOpenMultiplePreference(mode)));
         }
+        updateOpenMultipleIndicator();
     }
 
     function initializeOpenMultiplePreferenceBridge() {
@@ -561,10 +563,34 @@ import {
         }
         .wbp-profile-tabs {
             display: flex;
+            align-items: center;
             border-bottom: 1px solid #1e293b;
             background: #020617;
         }
+        .wbp-profile-tab-group {
+            display: flex;
+            flex: 1 1 0;
+            min-width: 0;
+            overflow-x: auto;
+            overscroll-behavior-x: contain;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+        .wbp-profile-tab-group::-webkit-scrollbar { display: none; }
+        .wbp-open-multiple-indicator {
+            display: inline-flex;
+            flex: 0 0 auto;
+            align-items: center;
+            gap: 6px;
+            padding: 0 12px;
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 500;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
         .wbp-profile-tab {
+            flex: 0 0 auto;
             padding: 6px 16px;
             font-size: 12px;
             font-weight: 500;
@@ -626,6 +652,14 @@ import {
         close: {
             attrs: { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
             children: [['line', { x1: 18, y1: 6, x2: 6, y2: 18 }], ['line', { x1: 6, y1: 6, x2: 18, y2: 18 }]],
+        },
+        tabs: {
+            attrs: { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+            children: [['rect', { x: 3, y: 4, width: 18, height: 15, rx: 2 }], ['path', { d: 'M3 8h18' }], ['path', { d: 'M7 6h.01M10 6h.01' }]],
+        },
+        cards: {
+            attrs: { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+            children: [['rect', { x: 3, y: 3, width: 8, height: 8, rx: 1.5 }], ['rect', { x: 13, y: 3, width: 8, height: 8, rx: 1.5 }], ['rect', { x: 3, y: 13, width: 8, height: 8, rx: 1.5 }], ['rect', { x: 13, y: 13, width: 8, height: 8, rx: 1.5 }]],
         },
     };
     function makeIcon(name) {
@@ -1001,18 +1035,31 @@ import {
         closeBtn.addEventListener('click', close);
         searchRow.appendChild(closeBtn);
 
-        // Profile tabs (only if more than 1 profile) — below search row
-        let tabsEl = null;
-        if (profiles && profiles.length > 1) {
-            tabsEl = document.createElement('div');
-            tabsEl.className = 'wbp-profile-tabs';
-            container.appendChild(tabsEl);
-            renderTabs();
-        }
+        const tabsEl = document.createElement('div');
+        tabsEl.className = 'wbp-profile-tabs';
+        container.appendChild(tabsEl);
+        const tabGroup = document.createElement('div');
+        tabGroup.className = 'wbp-profile-tab-group';
+        tabsEl.appendChild(tabGroup);
+        const indicator = document.createElement('span');
+        indicator.className = 'wbp-open-multiple-indicator';
+        indicator.setAttribute('role', 'status');
+        tabsEl.appendChild(indicator);
+        updateOpenMultipleIndicator = () => {
+            const mode = getOpenMultiplePreference().mode;
+            const label = mode === 'cards' ? 'Cards page' : 'Browser tabs';
+            const icon = makeIcon(mode);
+            icon.setAttribute('aria-hidden', 'true');
+            icon.setAttribute('focusable', 'false');
+            indicator.setAttribute('aria-label', 'Multiple bookmarks open in ' + label);
+            indicator.replaceChildren(icon, document.createTextNode(label));
+        };
+        updateOpenMultipleIndicator();
+        renderTabs();
 
         function renderTabs() {
-            if (!tabsEl) return;
-            tabsEl.replaceChildren();
+            tabGroup.replaceChildren();
+            if (!profiles || profiles.length <= 1) return;
             const current = getActiveProfile();
             const disabled = getDisabledProfiles();
             for (const p of profiles) {
@@ -1035,7 +1082,7 @@ import {
                         console.error('[WebBookmarks] Failed to switch profile:', err);
                     }
                 });
-                tabsEl.appendChild(btn);
+                tabGroup.appendChild(btn);
             }
         }
 
@@ -1390,6 +1437,7 @@ import {
             }
             paletteOpen = false;
             activePaletteHandle = null;
+            updateOpenMultipleIndicator = () => {};
         }
 
         // Document-level capture handler so Esc closes the palette even when the
@@ -1687,13 +1735,7 @@ import {
                 profiles = newProfiles;
                 allEntries = buildEntries(newGroups, newProfiles);
                 loading = false;
-                if (tabsEl) renderTabs();
-                else if (newProfiles && newProfiles.length > 1) {
-                    tabsEl = document.createElement('div');
-                    tabsEl.className = 'wbp-profile-tabs';
-                    container.insertBefore(tabsEl, listEl);
-                    renderTabs();
-                }
+                renderTabs();
                 render();
             },
             setError(msg, signInRequired = false) {
