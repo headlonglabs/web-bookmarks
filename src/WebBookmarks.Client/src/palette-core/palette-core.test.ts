@@ -14,6 +14,8 @@ import {
     MRU_MAX_ENTRIES,
     resolveShortcutTargets,
     sanitizeUrl,
+    buildCardsUrl,
+    parseCardsSelection,
 } from './index';
 
 function bm(over: Partial<Bookmark>): Bookmark {
@@ -37,6 +39,20 @@ function entry(over: Partial<PaletteEntry>): PaletteEntry {
     return { kind: 'bookmark', label: '', secondary: '', alias: '', ...over };
 }
 
+describe('cards page selection', () => {
+    it('keeps ordered IDs and shortcut terms in the fragment only', () => {
+        const url = new URL(buildCardsUrl('https://app.example/?landing=1', [3, 1, 3], 'g a & b'));
+        expect(url.pathname).toBe('/cards');
+        expect(url.search).toBe('');
+        expect(parseCardsSelection(url.hash)).toEqual({ ids: [3, 1, 3], query: 'g a & b' });
+    });
+
+    it.each(['', '#ids=', '#ids=1,nope', '#ids=0', '#ids=-1', '#ids=1.5', '#ids=9007199254740992'])(
+        'rejects malformed or missing selections: %s',
+        (hash) => expect(() => parseCardsSelection(hash)).toThrow('valid list of bookmark IDs'),
+    );
+});
+
 // Locks in D1 (#57): shortcut command resolution shared with the React client's
 // navigateByShortcut, so the startup prompt and the palette resolve identically.
 describe('resolveShortcutTargets', () => {
@@ -51,7 +67,7 @@ describe('resolveShortcutTargets', () => {
     });
 
     it('matches an exact alias', () => {
-        expect(resolveShortcutTargets('gh', bookmarks)).toEqual([{ name: 'GitHub', url: 'https://github.com' }]);
+        expect(resolveShortcutTargets('gh', bookmarks)).toEqual([{ id: 1, name: 'GitHub', url: 'https://github.com' }]);
     });
 
     it('falls back to partial alias match when no exact match', () => {
@@ -59,13 +75,13 @@ describe('resolveShortcutTargets', () => {
         expect(resolveShortcutTargets('git', bookmarks)).toEqual([]);
         // "g" is an exact alias (Google) -> exact wins over partial.
         expect(resolveShortcutTargets('g foo', bookmarks)).toEqual([
-            { name: 'Google', url: 'https://google.com/search?q=foo' },
+            { id: 3, name: 'Google', url: 'https://google.com/search?q=foo' },
         ]);
     });
 
     it('matches by name prefix for search-URL bookmarks when alias fails', () => {
         expect(resolveShortcutTargets('goo bar baz', bookmarks)).toEqual([
-            { name: 'Google', url: 'https://google.com/search?q=bar%20baz' },
+            { id: 3, name: 'Google', url: 'https://google.com/search?q=bar%20baz' },
         ]);
     });
 

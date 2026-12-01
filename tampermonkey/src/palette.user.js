@@ -14,8 +14,8 @@ import {
     buildPaletteEntries,
     applyMru,
     applyMruMany,
+    buildCardsUrl,
 } from '../../src/WebBookmarks.Client/src/palette-core/index';
-import { renderSafariOpenUrlsPage } from '../../src/WebBookmarks.Client/src/utils';
 import {
     nextOpenMultiplePreferenceTimestamp,
     reconcileOpenMultiplePreferences,
@@ -763,38 +763,16 @@ import {
         }
     }
 
-    const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-    function escapeHtml(value) {
-        return String(value).replace(/[&<>"']/g, (character) => HTML_ESCAPES[character]);
-    }
-
     function openUrls(items, newTab) {
         if (items.length === 0) return false;
         const preferredMode = getOpenMultiplePreference().mode;
         if (items.length > 1 && preferredMode === 'cards') {
-            const page = renderSafariOpenUrlsPage(APP_URL, items);
+            const cardsUrl = buildCardsUrl(APP_URL, items.map((item) => item.id));
             if (newTab) {
-                const cardWindow = window.open('about:blank', '_blank');
-                if (!cardWindow) {
-                    console.warn('[WebBookmarks] The bookmark cards tab could not be opened.');
-                    return false;
-                }
-                try {
-                    cardWindow.opener = null;
-                    cardWindow.document.open();
-                    cardWindow.document.write(page);
-                    cardWindow.document.close();
-                } catch (error) {
-                    cardWindow.close();
-                    console.error('[WebBookmarks] Could not write the bookmark cards tab:', error);
-                    return false;
-                }
-                cardWindow.focus();
+                GM_openInTab(cardsUrl, { active: true, insert: true });
                 return false;
             }
-            document.open();
-            document.write(page);
-            document.close();
+            navigateTo(cardsUrl);
             return true;
         }
         if (newTab) {
@@ -1291,7 +1269,7 @@ import {
                     entry.group.items.map((b) => b.id),
                 );
                 const openedInCurrentTab = openUrls(
-                    entry.group.items.map((b) => ({ name: b.name, url: b.url })),
+                    entry.group.items.map((b) => ({ id: b.id, name: b.name, url: b.url })),
                     newTab,
                 );
                 if (openedInCurrentTab) close();
@@ -1385,7 +1363,7 @@ import {
                 if (nums.has(seq) && filtered[idx]?.bookmark) {
                     const bm = filtered[idx].bookmark;
                     ids.push(bm.id);
-                    toOpen.push({ name: bm.name, url: bm.url });
+                    toOpen.push({ id: bm.id, name: bm.name, url: bm.url });
                 }
             }
             if (toOpen.length > 0) {
@@ -1410,11 +1388,11 @@ import {
                 const entry = filtered[idx];
                 if (entry?.kind === 'bookmark' && entry.bookmark) {
                     ids.push(entry.bookmark.id);
-                    toOpen.push({ name: entry.bookmark.name, url: entry.bookmark.url });
+                    toOpen.push({ id: entry.bookmark.id, name: entry.bookmark.name, url: entry.bookmark.url });
                 } else if (entry?.kind === 'group' && entry.group) {
                     for (const b of entry.group.items) {
                         ids.push(b.id);
-                        toOpen.push({ name: b.name, url: b.url });
+                        toOpen.push({ id: b.id, name: b.name, url: b.url });
                     }
                 }
             }

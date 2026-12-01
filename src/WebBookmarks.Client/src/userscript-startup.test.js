@@ -206,16 +206,13 @@ describe('userscript startup during page loading', () => {
         );
     });
 
-    it('opens the cards page in a new tab on Ctrl+Enter', () => {
+    it('opens the hosted cards page with Tampermonkey active-tab handling on Ctrl+Enter', () => {
         const bookmarks = [
             { ...bookmark, name: 'a', url: 'https://a.example' },
             { ...bookmark, id: 2, name: 'b', url: 'https://b.example' },
         ];
         const p = page({ cached: true, cachedBookmarks: bookmarks });
-        const cards = new JSDOM('<!doctype html><html></html>', { url: 'about:blank' });
-        pages.push(cards);
-        cards.window.focus = vi.fn();
-        p.window.open = vi.fn(() => cards.window);
+        p.window.open = vi.fn();
         p.menus.find((item) => item.label.endsWith('Cards')).callback();
         p.key();
         const group = [...p.host().shadowRoot.querySelectorAll('.wbp-item')].find(
@@ -225,46 +222,29 @@ describe('userscript startup during page loading', () => {
         p.window.dispatchEvent(new p.window.KeyboardEvent('keydown', {
             key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true,
         }));
-        expect(p.window.open).toHaveBeenCalledWith('about:blank', '_blank');
-        expect(p.window.document.querySelector('.card')).toBeNull();
-        expect(cards.window.opener).toBeNull();
-        expect(cards.window.focus).toHaveBeenCalledOnce();
-        expect([...cards.window.document.querySelectorAll('.card')].map((card) =>
-            card.querySelector('.name').textContent,
-        )).toEqual(['a', 'b']);
+        expect(p.window.GM_openInTab).toHaveBeenCalledWith(
+            'https://web-bookmarks.jimlertech.com/cards#ids=1%2C2',
+            { active: true, insert: true },
+        );
+        expect(p.window.open).not.toHaveBeenCalled();
+        expect(p.window.location.href).toBe('https://example.com/');
     });
 
-    it('keeps the current page when the new cards tab is blocked', () => {
+    it('preserves selected bookmark order for modifier-click cards opening', () => {
         const p = page({ cached: true, cachedBookmarks: [
-            { ...bookmark, name: 'a' },
             { ...bookmark, id: 2, name: 'b' },
+            { ...bookmark, name: 'a' },
         ] });
-        p.window.open = vi.fn(() => null);
-        const warn = vi.spyOn(p.window.console, 'warn').mockImplementation(() => {});
         p.menus.find((item) => item.label.endsWith('Cards')).callback();
         p.key();
         const group = [...p.host().shadowRoot.querySelectorAll('.wbp-item')].find(
             (row) => row.querySelector('.wbp-item-label').textContent === 'Test',
         );
         group.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
-        expect(warn).toHaveBeenCalledOnce();
-        expect(p.window.document.querySelector('.card')).toBeNull();
-    });
-
-    it('keeps opening the cards page in the current tab by default', () => {
-        const p = page({ cached: true, cachedBookmarks: [
-            { ...bookmark, name: 'a' },
-            { ...bookmark, id: 2, name: 'b' },
-        ] });
-        p.window.open = vi.fn();
-        p.menus.find((item) => item.label.endsWith('Cards')).callback();
-        p.key();
-        const group = [...p.host().shadowRoot.querySelectorAll('.wbp-item')].find(
-            (row) => row.querySelector('.wbp-item-label').textContent === 'Test',
+        expect(p.window.GM_openInTab).toHaveBeenCalledWith(
+            'https://web-bookmarks.jimlertech.com/cards#ids=2%2C1',
+            { active: true, insert: true },
         );
-        group.click();
-        expect(p.window.open).not.toHaveBeenCalled();
-        expect(p.window.document.querySelectorAll('.card')).toHaveLength(2);
     });
 
     it('opens a file first when the current tab cannot navigate to it', () => {

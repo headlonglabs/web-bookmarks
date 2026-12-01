@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebBookmarks Command Palette
 // @namespace    https://web-bookmarks.jimlertech.com
-// @version      4.9.54
+// @version      4.9.55
 // @description  Press Ctrl+Alt+/ on any page to open the WebBookmarks command palette
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
@@ -53,6 +53,22 @@
     const value = url ?? "";
     const stripped = value.replace(/[\u0000-\u001F\u007F]/g, "");
     return UNSAFE_SCHEME.test(stripped) ? "about:blank" : value;
+  }
+
+  // ../src/WebBookmarks.Client/src/palette-core/cards.ts
+  function parseIds(value) {
+    const ids = value.split(",").map(Number);
+    if (!/^\d+(,\d+)*$/.test(value) || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+      throw new Error("The cards page requires a valid list of bookmark IDs.");
+    }
+    return ids;
+  }
+  function buildCardsUrl(appUrl, ids, query = "") {
+    const url = new URL("/cards", appUrl);
+    const params = new URLSearchParams({ ids: parseIds(ids.join(",")).join(",") });
+    if (query) params.set("query", query);
+    url.hash = params.toString();
+    return url.href;
   }
 
   // ../src/WebBookmarks.Client/src/palette-core/numbers.ts
@@ -260,28 +276,6 @@
     return entries;
   }
 
-  // ../src/WebBookmarks.Client/src/utils.ts
-  var HTML_ESCAPES = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  };
-  function escapeHtml(value) {
-    return value.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
-  }
-  function renderSafariOpenUrlsPage(selfUrl, items) {
-    const safeSelfUrl = escapeHtml(sanitizeUrl(selfUrl));
-    const cards = items.map((item) => {
-      const safeUrl = escapeHtml(sanitizeUrl(item.url));
-      const safeName = escapeHtml(item.name);
-      return `<a class="card" href="${safeUrl}" target="_blank" rel="noopener noreferrer"><span class="name">${safeName}</span><span class="arrow" aria-hidden="true">&#8599;</span></a>`;
-    }).join("");
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Web Bookmarks</title>
-<style>:root{color-scheme:dark;--bg:#020617;--surface:#0f172a;--surface-2:#172033;--line:#293548;--text:#f8fafc;--muted:#a8b4c6;--accent:#3b82f6;--accent-text:#93c5fd;}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif}body{display:flex;min-height:100vh}main{width:min(100% - 24px, 920px);margin:0 auto;padding:32px 0 48px}.back{display:inline-flex;align-items:center;min-height:44px;color:var(--accent-text);text-decoration:none;font-weight:600}.back:focus-visible,.card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}header{padding:36px 0 20px}h1{margin:0;font-size:clamp(28px,4vw,36px);line-height:1.15}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;margin-top:12px}.card{min-height:128px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);text-decoration:none;box-shadow:0 10px 28px rgb(0 0 0 / 20%)}.card:hover{border-color:var(--accent);background:var(--surface-2)}.name{font-size:17px;font-weight:600;overflow-wrap:anywhere}.arrow{flex:none;color:var(--accent-text);font-size:22px}.note{margin-top:24px;color:var(--muted);font-size:13px}@media (max-width:480px){main{width:min(100% - 16px, 920px);padding-top:24px}header{padding-top:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{min-height:136px;flex-direction:column-reverse;align-items:flex-start;padding:12px}.arrow{align-self:flex-end;font-size:18px}.name{font-size:14px;line-height:1.3;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}}</style></head><body><main><a class="back" href="${safeSelfUrl}" aria-label="Return to Web Bookmarks">&#8592;&nbsp; Web Bookmarks</a><header><h1>Open bookmarks</h1></header><div class="grid">${cards}</div><p class="note">Use Tab to focus a link, then press Enter to open it.</p></main></body></html>`;
-  }
-
   // src/openMultiplePreference.js
   function compareOpenMultiplePreference(left, right) {
     if (!left && !right) return 0;
@@ -367,7 +361,7 @@
       return parseOpenMultiplePreference(value);
     }
     function defaultOpenMultiplePreference() {
-      return buildOpenMultiplePreference(isIOSDevice2() ? "cards" : "tabs", "userscript");
+      return buildOpenMultiplePreference(isIOSDevice() ? "cards" : "tabs", "userscript");
     }
     function getAllowedOpenMultipleOrigins() {
       return [APP_URL, APP_LOCAL_URL, APP_PRIVATE_URL];
@@ -978,37 +972,16 @@
         window.location.href = url;
       }
     }
-    const HTML_ESCAPES2 = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-    function escapeHtml2(value) {
-      return String(value).replace(/[&<>"']/g, (character) => HTML_ESCAPES2[character]);
-    }
     function openUrls(items, newTab) {
       if (items.length === 0) return false;
       const preferredMode = getOpenMultiplePreference().mode;
       if (items.length > 1 && preferredMode === "cards") {
-        const page = renderSafariOpenUrlsPage(APP_URL, items);
+        const cardsUrl = buildCardsUrl(APP_URL, items.map((item) => item.id));
         if (newTab) {
-          const cardWindow = window.open("about:blank", "_blank");
-          if (!cardWindow) {
-            console.warn("[WebBookmarks] The bookmark cards tab could not be opened.");
-            return false;
-          }
-          try {
-            cardWindow.opener = null;
-            cardWindow.document.open();
-            cardWindow.document.write(page);
-            cardWindow.document.close();
-          } catch (error) {
-            cardWindow.close();
-            console.error("[WebBookmarks] Could not write the bookmark cards tab:", error);
-            return false;
-          }
-          cardWindow.focus();
+          GM_openInTab(cardsUrl, { active: true, insert: true });
           return false;
         }
-        document.open();
-        document.write(page);
-        document.close();
+        navigateTo(cardsUrl);
         return true;
       }
       if (newTab) {
@@ -1176,7 +1149,7 @@
       }
       return buildPaletteEntries(groups, getMru(getActiveProfile()), actions);
     }
-    function isIOSDevice2() {
+    function isIOSDevice() {
       return /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
     }
     function openPalette(groups, profiles, isLoading) {
@@ -1426,7 +1399,7 @@
             entry.group.items.map((b) => b.id)
           );
           const openedInCurrentTab = openUrls(
-            entry.group.items.map((b) => ({ name: b.name, url: b.url })),
+            entry.group.items.map((b) => ({ id: b.id, name: b.name, url: b.url })),
             newTab
           );
           if (openedInCurrentTab) close();
@@ -1515,7 +1488,7 @@
           if (nums.has(seq) && filtered[idx]?.bookmark) {
             const bm = filtered[idx].bookmark;
             ids.push(bm.id);
-            toOpen.push({ name: bm.name, url: bm.url });
+            toOpen.push({ id: bm.id, name: bm.name, url: bm.url });
           }
         }
         if (toOpen.length > 0) {
@@ -1539,11 +1512,11 @@
           const entry = filtered[idx];
           if (entry?.kind === "bookmark" && entry.bookmark) {
             ids.push(entry.bookmark.id);
-            toOpen.push({ name: entry.bookmark.name, url: entry.bookmark.url });
+            toOpen.push({ id: entry.bookmark.id, name: entry.bookmark.name, url: entry.bookmark.url });
           } else if (entry?.kind === "group" && entry.group) {
             for (const b of entry.group.items) {
               ids.push(b.id);
-              toOpen.push({ name: b.name, url: b.url });
+              toOpen.push({ id: b.id, name: b.name, url: b.url });
             }
           }
         }
@@ -1840,7 +1813,7 @@
       window.addEventListener("keydown", keyShield, true);
       window.addEventListener("keyup", keyBlock, true);
       window.addEventListener("keypress", keyBlock, true);
-      (isIOSDevice2() ? container : input).focus({ preventScroll: true });
+      (isIOSDevice() ? container : input).focus({ preventScroll: true });
       render();
       activePaletteHandle = {
         close,
@@ -1879,7 +1852,7 @@
     function restorePaletteHost() {
       if (!paletteOpen || !shadowHost || shadowHost.isConnected || !document.documentElement) return false;
       document.documentElement.appendChild(shadowHost);
-      const target = shadowHost.shadowRoot.querySelector(isIOSDevice2() ? ".wbp-container" : ".wbp-input");
+      const target = shadowHost.shadowRoot.querySelector(isIOSDevice() ? ".wbp-container" : ".wbp-input");
       target.focus({ preventScroll: true });
       return true;
     }

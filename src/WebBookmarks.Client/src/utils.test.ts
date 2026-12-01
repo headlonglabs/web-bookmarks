@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { sanitizeUrl, escapeHtml, openUrls, renderSafariOpenUrlsPage } from './utils';
+import { sanitizeUrl, openUrls } from './utils';
 
 // Locks in the XSS guard (fix from ace0af7 / #4): dangerous URL schemes must be
 // neutralized to about:blank, including control-character bypass payloads, while
@@ -17,7 +17,6 @@ describe('sanitizeUrl', () => {
             expect(sanitizeUrl(url)).toBe('about:blank');
         }
     });
-
     it('neutralizes control-character bypass payloads', () => {
         expect(sanitizeUrl('java\tscript:alert(1)')).toBe('about:blank');
         expect(sanitizeUrl('java\nscript:alert(1)')).toBe('about:blank');
@@ -64,9 +63,9 @@ describe('openUrls (multi-open, same tab)', () => {
 
         openUrls(
             [
-                { name: 'a', url: 'https://a.example' },
-                { name: 'b', url: 'https://b.example' },
-                { name: 'c', url: 'https://c.example' },
+                { id: 1, name: 'a', url: 'https://a.example' },
+                { id: 2, name: 'b', url: 'https://b.example' },
+                { id: 3, name: 'c', url: 'https://c.example' },
             ],
             false,
         );
@@ -79,39 +78,10 @@ describe('openUrls (multi-open, same tab)', () => {
     });
 });
 
-describe('renderSafariOpenUrlsPage', () => {
-    it('renders sanitized, escaped links in order with the return URL and new-tab behavior', () => {
-        const html = renderSafariOpenUrlsPage('https://self.example/?from=<bookmarks>', [
-            { name: '<script>alert("first")</script>', url: 'javascript:alert(1)' },
-            { name: 'Second & last', url: 'https://b.example/?q="safe"' },
-        ]);
-        const document = new DOMParser().parseFromString(html, 'text/html');
-        const cards = [...document.querySelectorAll<HTMLAnchorElement>('.card')];
-
-        expect(document.querySelector('h1')?.textContent).toBe('Open bookmarks');
-        expect(document.querySelector('.back')?.getAttribute('href')).toBe(
-            'https://self.example/?from=<bookmarks>',
-        );
-        expect(cards.map((card) => card.textContent?.trim())).toEqual([
-            '<script>alert("first")</script>↗',
-            'Second & last↗',
-        ]);
-        expect(cards.map((card) => card.getAttribute('href'))).toEqual([
-            'about:blank',
-            'https://b.example/?q="safe"',
-        ]);
-        expect(cards.every((card) => card.target === '_blank')).toBe(true);
-        expect(cards.every((card) => card.rel === 'noopener noreferrer')).toBe(true);
-        expect(document.querySelector('script')).toBeNull();
-        expect(document.querySelector('.note')?.textContent).toContain(
-            'Use Tab to focus a link, then press Enter to open it.',
-        );
-    });
-});
 describe('openUrls (new tabs)', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('requests focus on the new cards tab', () => {
+    it('opens the hosted cards URL and requests focus', () => {
         vi.stubGlobal('localStorage', {
             getItem: () => JSON.stringify({
                 mode: 'cards', updatedAt: 1, version: 1, source: 'app',
@@ -124,8 +94,10 @@ describe('openUrls (new tabs)', () => {
         const focus = vi.spyOn(cardWindow, 'focus').mockImplementation(() => {});
         vi.spyOn(window, 'open').mockReturnValue(cardWindow);
         try {
-            openUrls([{ name: 'a', url: 'https://a.example' }, { name: 'b', url: 'https://b.example' }], true);
-            expect(cardWindow.document.querySelectorAll('.card')).toHaveLength(2);
+            openUrls([{ id: 2, name: 'a', url: 'https://a.example' }, { id: 1, name: 'b', url: 'https://b.example' }], true, 'search terms');
+            expect(window.open).toHaveBeenCalledWith(
+                `${new URL(window.location.href).origin}/cards#ids=2%2C1&query=search+terms`, '_blank',
+            );
             expect(focus).toHaveBeenCalledOnce();
         } finally {
             vi.unstubAllGlobals();
@@ -142,9 +114,9 @@ describe('openUrls (new tabs)', () => {
         const open = vi.spyOn(window, 'open').mockReturnValueOnce(firstTab).mockReturnValue(null);
         openUrls(
             [
-                { name: 'a', url: 'https://a.example' },
-                { name: 'b', url: 'https://b.example' },
-                { name: 'c', url: 'https://c.example' },
+                { id: 1, name: 'a', url: 'https://a.example' },
+                { id: 2, name: 'b', url: 'https://b.example' },
+                { id: 3, name: 'c', url: 'https://c.example' },
             ],
             true,
         );
@@ -163,20 +135,8 @@ describe('openUrls (new tabs)', () => {
     it('reports a blocked first tab and still attempts the remaining tabs', () => {
         const open = vi.spyOn(window, 'open').mockReturnValue(null);
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        openUrls([{ name: 'a', url: 'https://a.example' }, { name: 'b', url: 'https://b.example' }], true);
+        openUrls([{ id: 1, name: 'a', url: 'https://a.example' }, { id: 2, name: 'b', url: 'https://b.example' }], true);
         expect(open).toHaveBeenNthCalledWith(2, 'https://b.example', '_blank', 'noopener');
         expect(warn).toHaveBeenCalledOnce();
-    });
-});
-
-describe('escapeHtml', () => {
-    it('escapes HTML-significant characters', () => {
-        expect(escapeHtml('<script>"&\'</script>')).toBe(
-            '&lt;script&gt;&quot;&amp;&#39;&lt;/script&gt;',
-        );
-    });
-
-    it('leaves plain text untouched', () => {
-        expect(escapeHtml('hello world 123')).toBe('hello world 123');
     });
 });

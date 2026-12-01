@@ -5,6 +5,7 @@ export type { NumberSelection } from './numbers';
 export { wildcardMatch } from './match';
 export { resolveBookmarkUrl, sanitizeUrl } from './url';
 export { resolveShortcutTargets } from './shortcut';
+export { buildCardsUrl, parseCardsSelection } from './cards';
 export { parseNumberSelection, detectNumberSelection, assignBookmarkNumbers } from './numbers';
 export { filterEntries } from './filter';
 export { buildPaletteEntries } from './entries';

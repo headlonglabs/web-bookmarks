@@ -145,7 +145,7 @@ export default function App() {
             openUrls(
                 displayedGroups
                     .flatMap((g) => g.items)
-                    .map((item) => ({ name: item.name, url: item.url })),
+                    .map((item) => ({ id: item.id, name: item.name, url: item.url })),
                 newTab,
             );
         },

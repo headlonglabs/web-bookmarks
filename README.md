@@ -44,6 +44,15 @@ the device default without saving a synthetic choice. The userscript must be
 updated separately from the app; older script/app versions do not participate in
 the preference bridge.
 
+Cards uses the normal `/cards#ids=...` page. The fragment preserves selection
+order and is not sent to the server. The page reads all bookmarks through the
+authenticated API, including hidden and other-profile records, and displays only
+the selected IDs. Missing bookmarks and read errors are shown explicitly.
+Shortcut search terms, when needed, are also kept in the fragment so search-URL
+bookmarks retain their resolved destinations. The Tampermonkey script opens this
+page with `GM_openInTab` and `active: true`; deploy the web app before publishing
+the matching script.
+
 ## Project Structure
 
 ```

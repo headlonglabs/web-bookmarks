@@ -9,7 +9,7 @@ import { resolveBookmarkUrl } from './url';
 export function resolveShortcutTargets(
     input: string,
     bookmarks: Bookmark[],
-): { name: string; url: string }[] {
+): Pick<Bookmark, 'id' | 'name' | 'url'>[] {
     const trimmed = input.trim();
     if (!trimmed) return [];
 
@@ -26,5 +26,5 @@ export function resolveShortcutTargets(
         matches = bookmarks.filter((b) => b.urls && b.name.toLowerCase().startsWith(shortcut));
     }
 
-    return matches.map((m) => ({ name: m.name, url: resolveBookmarkUrl(m, trimmed) }));
+    return matches.map((m) => ({ id: m.id, name: m.name, url: resolveBookmarkUrl(m, trimmed) }));
 }

@@ -367,7 +367,7 @@ export default function CommandPalette({
                     entry.group.items.map((b) => b.id),
                 );
                 openUrls(
-                    entry.group.items.map((b) => ({ name: b.name, url: b.url })),
+                    entry.group.items.map((b) => ({ id: b.id, name: b.name, url: b.url })),
                     newTab,
                 );
             } else if (entry.kind === 'bookmark' && entry.bookmark) {
@@ -388,13 +388,13 @@ export default function CommandPalette({
     const openByNumbers = useCallback(
         (nums: NumberSelection, newTabArg = false) => {
             const newTab = isTouchDevice ? newTabMode : newTabArg;
-            const toOpen: { name: string; url: string }[] = [];
+            const toOpen: { id: number; name: string; url: string }[] = [];
             const ids: number[] = [];
             for (const [idx, seq] of bookmarkNumbers) {
                 if (nums.has(seq) && displayList[idx]?.bookmark) {
                     const bm = displayList[idx].bookmark!;
                     ids.push(bm.id);
-                    toOpen.push({ name: bm.name, url: bm.url });
+                    toOpen.push({ id: bm.id, name: bm.name, url: bm.url });
                 }
             }
             if (toOpen.length > 0) {
@@ -409,17 +409,17 @@ export default function CommandPalette({
     const openMultiSelected = useCallback(
         (newTabArg = false) => {
             const newTab = isTouchDevice ? newTabMode : newTabArg;
-            const toOpen: { name: string; url: string }[] = [];
+            const toOpen: { id: number; name: string; url: string }[] = [];
             const ids: number[] = [];
             for (const idx of multiSelected) {
                 const entry = displayList[idx];
                 if (entry?.kind === 'bookmark' && entry.bookmark) {
                     ids.push(entry.bookmark.id);
-                    toOpen.push({ name: entry.bookmark.name, url: entry.bookmark.url });
+                    toOpen.push({ id: entry.bookmark.id, name: entry.bookmark.name, url: entry.bookmark.url });
                 } else if (entry?.kind === 'group' && entry.group) {
                     for (const b of entry.group.items) {
                         ids.push(b.id);
-                        toOpen.push({ name: b.name, url: b.url });
+                        toOpen.push({ id: b.id, name: b.name, url: b.url });
                     }
                 }
             }

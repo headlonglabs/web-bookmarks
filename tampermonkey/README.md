@@ -33,10 +33,16 @@ desktop browsers. A saved selection overrides the device default.
 The palette shows the current mode at the right of the profile row, including
 when no profile tabs are shown.
 Cards opens in the current tab by default. Ctrl+Enter or the new-tab control
-opens it in a separate tab and requests focus. Browsers may ignore the focus
-request. If the browser blocks that tab, the current page stays open and the
-userscript logs a warning. Tabs mode continues to use
-`GM_openInTab` with its existing active and insertion behavior.
+opens the hosted `/cards` page through
+`GM_openInTab(cardsUrl, { active: true, insert: true })`, the same active-tab API
+used for other websites. Tabs mode keeps its existing active and insertion behavior.
+There is no blank-tab document writing or delayed focus request.
+
+The URL fragment contains the selected bookmark IDs in order, not bookmark titles
+or destination URLs. The cards page uses the app's existing authentication and
+reads the full bookmark list, including hidden and other-profile records, then
+displays only the requested IDs. Deleted records and load failures are shown
+explicitly. Deploy the web app with `/cards` support before publishing this script.
 
 The selection persists in GM storage under the key
 `webBookmarks.openMultiplePreference` as a JSON record shaped like:
@@ -60,7 +66,7 @@ and accepts messages only from the configured app origins.
 The app remains usable without the extension; synchronization happens when both
 the app and a compatible userscript are active in that browser profile. Updating
 the app does not update Tampermonkey automatically, so install the rebuilt
-userscript separately. Cards are rendered as an in-memory document.
+userscript separately. Cards require access to the hosted Web Bookmarks app.
 
 ## Architecture — one source of truth
 
