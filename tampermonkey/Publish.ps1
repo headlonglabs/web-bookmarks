@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$script:GitHubRepository = 'jimlertech/web-bookmarks'
+$script:GitHubRepository = 'headlonglabs/web-bookmarks'
 $script:ReleaseTagPrefix = 'tampermonkey-v'
 $script:BundleName = 'webbookmarks-palette.user.js'
 $script:GistId = '7e7bb1d0855d688bf683069e786ac524'

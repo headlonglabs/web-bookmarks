@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "web-bookmarks",
-  "repository": "https://github.com/jimlertech/web-bookmarks.git",
+  "repository": "https://github.com/headlonglabs/web-bookmarks.git",
   "database": {
     "engine": "postgresql",
     "name": "web_bookmarks",
@@ -39,7 +39,7 @@
   "state": [],
   "routes": [
     {
-      "hostname": "web-bookmarks.jimlertech.com"
+      "hostname": "web-bookmarks.headlonglabs.com"
     }
   ]
 }

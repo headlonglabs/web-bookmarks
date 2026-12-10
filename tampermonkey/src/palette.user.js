@@ -24,7 +24,7 @@ import {
 (function () {
     'use strict';
 
-    const APP_URL = 'https://web-bookmarks.jimlertech.com';
+    const APP_URL = 'https://web-bookmarks.headlonglabs.com';
     const APP_LOCAL_URL = 'http://192.168.2.14:8792';
     const APP_PRIVATE_URL = 'https://jimbrownhome1.tail8ad282.ts.net:8792';
     const API_BASE = APP_URL + '/api/bookmarks';

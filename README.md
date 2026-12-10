@@ -164,9 +164,9 @@ This provisions: App Service Plan, App Service (with managed identity), Static W
 
 | Component        | URL                                                |
 | ---------------- | -------------------------------------------------- |
-| Web App          | https://web-bookmarks.jimlertech.com/              |
+| Web App          | https://web-bookmarks.headlonglabs.com/              |
 | Private app      | https://jimbrownhome1.tail8ad282.ts.net:8792       |
-| Tampermonkey API | https://web-bookmarks.jimlertech.com/api/bookmarks |
+| Tampermonkey API | https://web-bookmarks.headlonglabs.com/api/bookmarks |
 
 ## Browser Setup: Allow Pop-ups
 
@@ -176,7 +176,7 @@ When opening multiple bookmarks via a shortcut, the browser needs permission to 
 
 1. Go to `edge://settings/content/popups`
 2. Under **Allow**, click **Add**
-3. Enter the site URL (e.g. `https://web-bookmarks.jimlertech.com`)
+3. Enter the site URL (e.g. `https://web-bookmarks.headlonglabs.com`)
 4. Click **Add**
 
 ### Chrome

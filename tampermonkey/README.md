@@ -98,7 +98,7 @@ handling, styling) is genuinely different between the two.
 
 ## Production endpoint
 
-The API endpoint is `https://web-bookmarks.jimlertech.com/api/bookmarks`. Cloudflare Access restricts the API and web app to Microsoft identities. Sign in at `https://web-bookmarks.jimlertech.com` in the same browser and browser profile as Tampermonkey. The userscript sends the browser's session cookies and does not need an API key or Tailscale.
+The API endpoint is `https://web-bookmarks.headlonglabs.com/api/bookmarks`. Cloudflare Access restricts the API and web app to Microsoft identities. Sign in at `https://web-bookmarks.headlonglabs.com` in the same browser and browser profile as Tampermonkey. The userscript sends the browser's session cookies and does not need an API key or Tailscale.
 
 If the session expires, the palette shows a sign-in button. Complete sign-in in the opened tab, then reopen the palette. Browser policies that block extension requests or session cookies can still prevent access.
 
@@ -120,7 +120,7 @@ Run `Invoke-Pester .\Publish.Tests.ps1` for the publish-and-record checks.
 
 ## Distribution
 
-The userscript ships as a **GitHub Release asset** in the JimlerTech repository.
+The userscript ships as a **GitHub Release asset** in the headlonglabs repository.
 The `@updateURL` / `@downloadURL` in `header.txt` point to the latest release.
 Tampermonkey only auto-updates a client when `@version` **increases**.
 

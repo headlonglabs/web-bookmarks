@@ -54,12 +54,12 @@ describe('open-multiple preference', () => {
     });
 
     it('trusts only the configured app origins', () => {
-        expect(isTrustedOpenMultipleOrigin('https://web-bookmarks.jimlertech.com')).toBe(true);
+        expect(isTrustedOpenMultipleOrigin('https://web-bookmarks.headlonglabs.com')).toBe(true);
         expect(isTrustedOpenMultipleOrigin('http://192.168.2.14:8792')).toBe(true);
         expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8792')).toBe(true);
         expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8793')).toBe(false);
         expect(isTrustedOpenMultipleOrigin('https://evil.example')).toBe(false);
-        expect(isTrustedOpenMultipleOrigin('https://web-bookmarks.jimlertech.com.evil.example')).toBe(
+        expect(isTrustedOpenMultipleOrigin('https://web-bookmarks.headlonglabs.com.evil.example')).toBe(
             false,
         );
     });

@@ -130,7 +130,7 @@ describe('userscript startup during page loading', () => {
     });
 
     it.each([
-        'https://web-bookmarks.jimlertech.com',
+        'https://web-bookmarks.headlonglabs.com',
         'http://192.168.2.14:8792',
         'https://jimbrownhome1.tail8ad282.ts.net:8792',
     ])('announces a saved preference when the app bridge starts late at %s', async (origin) => {
@@ -161,7 +161,7 @@ describe('userscript startup during page loading', () => {
 
     it('updates the two multi-open menu commands without duplicates', () => {
         const dom = new JSDOM('<!doctype html><html></html>', {
-            url: 'https://web-bookmarks.jimlertech.com',
+            url: 'https://web-bookmarks.headlonglabs.com',
             runScripts: 'outside-only',
         });
         pages.push(dom);
@@ -223,7 +223,7 @@ describe('userscript startup during page loading', () => {
             key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true,
         }));
         expect(p.window.GM_openInTab).toHaveBeenCalledWith(
-            'https://web-bookmarks.jimlertech.com/cards#ids=1%2C2',
+            'https://web-bookmarks.headlonglabs.com/cards#ids=1%2C2',
             { active: true, insert: true },
         );
         expect(p.window.open).not.toHaveBeenCalled();
@@ -242,7 +242,7 @@ describe('userscript startup during page loading', () => {
         );
         group.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
         expect(p.window.GM_openInTab).toHaveBeenCalledWith(
-            'https://web-bookmarks.jimlertech.com/cards#ids=2%2C1',
+            'https://web-bookmarks.headlonglabs.com/cards#ids=2%2C1',
             { active: true, insert: true },
         );
     });

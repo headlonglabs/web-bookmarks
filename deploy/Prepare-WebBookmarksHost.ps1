@@ -37,5 +37,5 @@ $pwsh=(Get-Command pwsh.exe -ErrorAction Stop).Source
 $dotnet='C:\Program Files\dotnet\dotnet.exe'
 $runtimes=@(& $dotnet --list-runtimes)
 if($LASTEXITCODE -or -not($runtimes -match '^Microsoft.AspNetCore.App 9\.')){throw 'ASP.NET Core 9 is unavailable.'}
-@{status='HostPrepared';app='web-bookmarks';account="$env:COMPUTERNAME\$account";sid=$user.SID.Value;nodePath=$nodePath;nodeSHA256=(Get-FileHash $nodePath).Hash.ToLowerInvariant();nodeVersion=(& $nodePath --version);dotnetPath=$dotnet;aspNetCore9=($runtimes|Where-Object {$_ -match '^Microsoft.AspNetCore.App 9\.'});powerShellPath=$pwsh;port=8792;publicHost='web-bookmarks.jimlertech.com'}|ConvertTo-Json -Depth 4|Set-Content (Join-Path $archive 'host.json')
+@{status='HostPrepared';app='web-bookmarks';account="$env:COMPUTERNAME\$account";sid=$user.SID.Value;nodePath=$nodePath;nodeSHA256=(Get-FileHash $nodePath).Hash.ToLowerInvariant();nodeVersion=(& $nodePath --version);dotnetPath=$dotnet;aspNetCore9=($runtimes|Where-Object {$_ -match '^Microsoft.AspNetCore.App 9\.'});powerShellPath=$pwsh;port=8792;publicHost='web-bookmarks.headlonglabs.com'}|ConvertTo-Json -Depth 4|Set-Content (Join-Path $archive 'host.json')
 Get-Content (Join-Path $archive 'host.json')

@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         WebBookmarks Command Palette
-// @namespace    https://web-bookmarks.jimlertech.com
+// @namespace    https://web-bookmarks.headlonglabs.com
 // @version      4.9.55
 // @description  Press Ctrl+Alt+/ on any page to open the WebBookmarks command palette
 // @match        *://*/*
@@ -12,11 +12,11 @@
 // @grant        GM_addValueChangeListener
 // @grant        GM_registerMenuCommand
 // @grant        GM_unregisterMenuCommand
-// @connect      web-bookmarks.jimlertech.com
+// @connect      web-bookmarks.headlonglabs.com
 // @connect      yellow-field-eef5.cloudflareaccess.com
 // @run-at       document-start
-// @updateURL    https://github.com/jimlertech/web-bookmarks/releases/latest/download/webbookmarks-palette.user.js
-// @downloadURL  https://github.com/jimlertech/web-bookmarks/releases/latest/download/webbookmarks-palette.user.js
+// @updateURL    https://github.com/headlonglabs/web-bookmarks/releases/latest/download/webbookmarks-palette.user.js
+// @downloadURL  https://github.com/headlonglabs/web-bookmarks/releases/latest/download/webbookmarks-palette.user.js
 // ==/UserScript==
 
 (() => {
@@ -307,7 +307,7 @@
   // src/palette.user.js
   (function() {
     "use strict";
-    const APP_URL = "https://web-bookmarks.jimlertech.com";
+    const APP_URL = "https://web-bookmarks.headlonglabs.com";
     const APP_LOCAL_URL = "http://192.168.2.14:8792";
     const APP_PRIVATE_URL = "https://jimbrownhome1.tail8ad282.ts.net:8792";
     const API_BASE = APP_URL + "/api/bookmarks";

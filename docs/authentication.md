@@ -4,9 +4,9 @@ Production access is controlled by Cloudflare Access and Tailscale. Local develo
 
 ## Production gateway
 
-Cloudflare Access restricts `https://web-bookmarks.jimlertech.com` to Microsoft identities. Tailscale serves the app at `https://jimbrownhome1.tail8ad282.ts.net:8792`; the API binds to `127.0.0.1:8792` on the host. Both routes reach the same API, which runs with `GatewayAuth=true` and does not request an additional API key.
+Cloudflare Access restricts `https://web-bookmarks.headlonglabs.com` to Microsoft identities. Tailscale serves the app at `https://jimbrownhome1.tail8ad282.ts.net:8792`; the API binds to `127.0.0.1:8792` on the host. Both routes reach the same API, which runs with `GatewayAuth=true` and does not request an additional API key.
 
-The React app uses same-origin `/api` requests. Tampermonkey uses `https://web-bookmarks.jimlertech.com/api/bookmarks` with the browser's Cloudflare Access session cookies. The userscript requires no API key or Tailscale connection.
+The React app uses same-origin `/api` requests. Tampermonkey uses `https://web-bookmarks.headlonglabs.com/api/bookmarks` with the browser's Cloudflare Access session cookies. The userscript requires no API key or Tailscale connection.
 
 ## Local development and Azure rollback
 
@@ -19,11 +19,11 @@ cd src/WebBookmarks.Api
 dotnet user-secrets set "ApiKey" "YOUR_SECRET_KEY"
 ```
 
-The production URL is `https://web-bookmarks.jimlertech.com`. The Azure hosting was deleted on 2026-10-18.
+The production URL is `https://web-bookmarks.headlonglabs.com`. The Azure hosting was deleted on 2026-10-18.
 
 ## Tampermonkey userscript
 
-Sign in at `https://web-bookmarks.jimlertech.com` with an allowed Microsoft identity in the same browser profile as Tampermonkey. The script calls the public API and does not prompt for a key. If Access returns a login page or denies the session, the palette shows a sign-in button. Complete sign-in, then reopen the palette. Tailscale is not required. Managed browser policies that block extension requests or session cookies may prevent the script from authenticating.
+Sign in at `https://web-bookmarks.headlonglabs.com` with an allowed Microsoft identity in the same browser profile as Tampermonkey. The script calls the public API and does not prompt for a key. If Access returns a login page or denies the session, the palette shows a sign-in button. Complete sign-in, then reopen the palette. Tailscale is not required. Managed browser policies that block extension requests or session cookies may prevent the script from authenticating.
 
 The userscript source is in `tampermonkey/src/`. After a source change, bump `@version` in `tampermonkey/src/header.txt`, run `npm run build` from `tampermonkey`, commit and push the regenerated `webbookmarks-palette.user.js`, then run `.\tampermonkey\Publish.ps1 -Commit HEAD` to publish a verified GitHub Release. Existing installs move from the personal Gist through the one-time migration update; future updates come from JimlerTech Releases.
 

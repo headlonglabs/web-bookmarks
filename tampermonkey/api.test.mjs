@@ -24,13 +24,13 @@ function api(response) {
 test('bookmark and profile requests use the public host and browser cookies', async () => {
     const client = api(options => options.onload({ status: 200, responseText: '[]' }));
     await client.fetchBookmarks('work & home');
-    assert.equal(client.request().url, 'https://web-bookmarks.jimlertech.com/api/bookmarks?profile=work%20%26%20home');
+    assert.equal(client.request().url, 'https://web-bookmarks.headlonglabs.com/api/bookmarks?profile=work%20%26%20home');
     assert.equal(client.request().anonymous, false);
     await client.fetchBookmarks();
-    assert.equal(client.request().url, 'https://web-bookmarks.jimlertech.com/api/bookmarks');
+    assert.equal(client.request().url, 'https://web-bookmarks.headlonglabs.com/api/bookmarks');
     await client.fetchProfiles();
-    assert.equal(client.request().url, 'https://web-bookmarks.jimlertech.com/api/bookmarks/profiles');
-    assert.match(header, /@connect\s+web-bookmarks\.jimlertech\.com/);
+    assert.equal(client.request().url, 'https://web-bookmarks.headlonglabs.com/api/bookmarks/profiles');
+    assert.match(header, /@connect\s+web-bookmarks\.headlonglabs\.com/);
     assert.doesNotMatch(header + constants, /tail8ad282|8792/);
 });
 
@@ -40,7 +40,7 @@ test('Access redirects, login HTML and denied sessions request interactive sign-
         { status: 401, responseText: '' },
         { status: 403, responseText: '' },
         { status: 200, finalUrl: 'https://yellow-field-eef5.cloudflareaccess.com/cdn-cgi/access/login', responseText: '' },
-        { status: 200, finalUrl: 'https://web-bookmarks.jimlertech.com/cdn-cgi/access/login', responseText: '' },
+        { status: 200, finalUrl: 'https://web-bookmarks.headlonglabs.com/cdn-cgi/access/login', responseText: '' },
         { status: 200, responseText: '<!DOCTYPE html><title>Sign in</title>' },
     ]) {
         const client = api(options => options.onload(response));
@@ -85,7 +85,7 @@ test('sign-in error gives a user-initiated link to the public app', () => {
     assert.equal(button.textContent, 'Sign in to WebBookmarks');
     assert.equal(opened, undefined);
     button.click();
-    assert.equal(opened.url, 'https://web-bookmarks.jimlertech.com');
+    assert.equal(opened.url, 'https://web-bookmarks.headlonglabs.com');
     assert.equal(opened.options.active, true);
     context.handle.setError('HTTP 500');
     assert.equal(listEl.children[0].children.length, 0);
