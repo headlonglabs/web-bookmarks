@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { bulkUpdateBookmarks, reorderBookmarks, toggleFavorite } from './api';
 import type { WebBookmarksItem } from './types';
 import { openUrls } from './utils';
@@ -38,6 +38,12 @@ export default function App() {
     useFirstLoad(!loading, !!error);
 
     const [searchFilter, setSearchFilter] = useState('');
+    const [hideHiddenBookmarks, setHideHiddenBookmarks] = useState(false);
+    const viewBookmarks = useMemo(
+        () =>
+            hideHiddenBookmarks ? bookmarks.filter((bookmark) => bookmark.isVisible) : bookmarks,
+        [bookmarks, hideHiddenBookmarks],
+    );
     const forceLanding = (() => {
         try {
             return new URLSearchParams(window.location.search).get('landing') === '1';
@@ -51,8 +57,8 @@ export default function App() {
     const [optionsOpen, setOptionsOpen] = useState(false);
     const [visibilityPending, setVisibilityPending] = useState<Set<number>>(() => new Set());
     const visibilityPendingRef = useRef(new Set<number>());
-    const currentViewRef = useRef({ showHidden, loadBookmarks });
-    currentViewRef.current = { showHidden, loadBookmarks };
+    const currentViewRef = useRef({ showHidden, hideHiddenBookmarks, loadBookmarks });
+    currentViewRef.current = { showHidden, hideHiddenBookmarks, loadBookmarks };
     const optionsRef = useRef<HTMLDivElement>(null);
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [startupPaletteHiding, setStartupPaletteHiding] = useState(() => {
@@ -109,7 +115,7 @@ export default function App() {
         handlePromptCancel,
     } = useStartup({
         forceLanding,
-        bookmarks,
+        bookmarks: viewBookmarks,
         activeProfile,
         onProfileChange: handleProfileChange,
         openPalette,
@@ -135,7 +141,7 @@ export default function App() {
     }, [loading, promptActive]);
 
     const { groups, paletteGroups, conflictIds, displayedGroups } = useBookmarkGroups(
-        bookmarks,
+        viewBookmarks,
         searchFilter,
     );
     const { mode: openMultipleMode, setMode: setOpenMultipleMode } = useOpenMultiplePreference();
@@ -230,7 +236,9 @@ export default function App() {
                     prev.flatMap((bookmark) =>
                         bookmark.id !== item.id
                             ? [bookmark]
-                            : isVisible || currentViewRef.current.showHidden
+                            : isVisible ||
+                                (currentViewRef.current.showHidden &&
+                                    !currentViewRef.current.hideHiddenBookmarks)
                               ? [{ ...bookmark, isVisible }]
                               : [],
                     ),
@@ -315,6 +323,8 @@ export default function App() {
                     onOpenMultipleModeChange={setOpenMultipleMode}
                     showHidden={showHidden}
                     onShowHiddenChange={setShowHidden}
+                    hideHiddenBookmarks={hideHiddenBookmarks}
+                    onHideHiddenBookmarksChange={setHideHiddenBookmarks}
                     editMode={editMode}
                     onEditModeChange={setEditMode}
                     showVisibilityButtons={showVisibilityButtons}

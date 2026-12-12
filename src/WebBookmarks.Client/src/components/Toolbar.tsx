@@ -18,6 +18,8 @@ interface Props {
     onOpenMultipleModeChange: (mode: OpenMultipleMode) => void;
     showHidden: boolean;
     onShowHiddenChange: (value: boolean) => void;
+    hideHiddenBookmarks: boolean;
+    onHideHiddenBookmarksChange: (value: boolean) => void;
     editMode: boolean;
     onEditModeChange: (value: boolean) => void;
     showVisibilityButtons: boolean;
@@ -49,6 +51,8 @@ export default function Toolbar({
     onOpenMultipleModeChange,
     showHidden,
     onShowHiddenChange,
+    hideHiddenBookmarks,
+    onHideHiddenBookmarksChange,
     editMode,
     onEditModeChange,
     showVisibilityButtons,
@@ -127,6 +131,15 @@ export default function Toolbar({
                                 onChange={(e) => onShowHiddenChange(e.target.checked)}
                             />
                             Hidden
+                        </label>
+                        <label className="dropdown-options-item">
+                            <input
+                                type="checkbox"
+                                className="form-check-input mt-0 me-1"
+                                checked={hideHiddenBookmarks}
+                                onChange={(e) => onHideHiddenBookmarksChange(e.target.checked)}
+                            />
+                            Filter hidden
                         </label>
                         <label className="dropdown-options-item">
                             <input

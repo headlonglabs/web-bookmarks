@@ -534,6 +534,11 @@ td.col3 {
     color: var(--text);
 }
 
+.dropdown-options-menu .form-check-input[type='checkbox'] {
+    appearance: none;
+    border-radius: 50%;
+}
+
 .dropdown-options-btn {
     background: none;
     border: none;

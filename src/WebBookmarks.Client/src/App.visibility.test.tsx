@@ -133,16 +133,26 @@ it('toggles visibility and persists only the visibility field', async () => {
     expect(button('Hide bookmark').closest('tr')?.className).not.toContain('row-hidden-bookmark');
 });
 
-it('removes a newly hidden bookmark when the Hidden filter is off', async () => {
+it('hides hidden bookmarks independently of the Hidden and Visibility controls', async () => {
     await act(async () => button('Options').click());
-    const checkbox = [...host.querySelectorAll('label')]
-        .find((label) => label.textContent?.trim() === 'Hidden')
-        ?.querySelector('input');
-    if (!checkbox) throw new Error('Missing Hidden filter');
-    await act(async () => checkbox.click());
+    const checkbox = (text: string) => {
+        const input = [...host.querySelectorAll('label')]
+            .find((label) => label.textContent?.trim() === text)
+            ?.querySelector('input');
+        if (!input) throw new Error(`Missing ${text} option`);
+        return input;
+    };
+
+    expect(checkbox('Hidden').checked).toBe(true);
+    expect(checkbox('Visibility').checked).toBe(true);
+    expect(checkbox('Filter hidden').checked).toBe(false);
     await act(async () => button('Hide bookmark').click());
+    expect(button('Show bookmark')).toBeTruthy();
+    await act(async () => checkbox('Filter hidden').click());
     expect(host.querySelector('button[aria-label="Show bookmark"]')).toBeNull();
     expect(host.textContent).not.toContain('Example bookmark');
+    expect(checkbox('Hidden').checked).toBe(true);
+    expect(checkbox('Visibility').checked).toBe(true);
     expect(requests[0]).toEqual(expect.objectContaining({ ids: [1], isVisible: false }));
 });
 
