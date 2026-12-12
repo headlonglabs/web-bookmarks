@@ -79,7 +79,12 @@ export default function DarkSelect({ value, options, onChange, placeholder, clas
 
     return (
         <div className={`dark-select ${className ?? ''}`} ref={ref}>
-            <button type="button" className="dark-select-trigger" ref={triggerRef} onClick={() => setOpen(!open)}>
+            <button
+                type="button"
+                className="dark-select-trigger"
+                ref={triggerRef}
+                onClick={() => setOpen(!open)}
+            >
                 <span className="dark-select-value">{selectedLabel}</span>
                 <svg
                     className="dark-select-chevron"

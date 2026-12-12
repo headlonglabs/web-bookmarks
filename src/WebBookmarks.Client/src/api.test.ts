@@ -12,7 +12,9 @@ import {
 } from './api';
 import type { WebBookmarksItem } from './types';
 
-function makeItem(overrides: Partial<Omit<WebBookmarksItem, 'id'>> = {}): Omit<WebBookmarksItem, 'id'> {
+function makeItem(
+    overrides: Partial<Omit<WebBookmarksItem, 'id'>> = {},
+): Omit<WebBookmarksItem, 'id'> {
     return {
         name: 'Example',
         url: 'https://example.com',
@@ -32,15 +34,23 @@ describe('isGatewayAuthEnabled', () => {
     afterEach(() => vi.unstubAllGlobals());
 
     it('detects gateway authentication from the API mode endpoint', async () => {
-        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ gateway: true }) });
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue({ ok: true, json: async () => ({ gateway: true }) });
         vi.stubGlobal('fetch', fetchMock);
 
         await expect(isGatewayAuthEnabled()).resolves.toBe(true);
-        expect(fetchMock).toHaveBeenCalledWith('/api/auth-mode', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/api/auth-mode',
+            expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        );
     });
 
     it('keeps the API-key gate when gateway mode is unavailable', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: async () => ({ gateway: true }) }));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({ ok: false, json: async () => ({ gateway: true }) }),
+        );
         await expect(isGatewayAuthEnabled()).resolves.toBe(false);
     });
 });
@@ -133,7 +143,9 @@ describe('validateBulkItem / hasUnsafeScheme', () => {
 
     it('enforces the field length caps', () => {
         expect(validateBulkItem(makeItem({ name: 'a'.repeat(201) }))).toMatch(/200/);
-        expect(validateBulkItem(makeItem({ url: 'https://x/' + 'a'.repeat(2048) }))).toMatch(/2048/);
+        expect(validateBulkItem(makeItem({ url: 'https://x/' + 'a'.repeat(2048) }))).toMatch(
+            /2048/,
+        );
         expect(validateBulkItem(makeItem({ bookmarkGroup: 'g'.repeat(201) }))).toMatch(/Group/);
     });
 
@@ -146,7 +158,9 @@ describe('validateBulkItem / hasUnsafeScheme', () => {
         expect(hasUnsafeScheme('https://example.com')).toBe(false);
         expect(hasUnsafeScheme('')).toBe(false);
         expect(hasUnsafeScheme(null)).toBe(false);
-        expect(validateBulkItem(makeItem({ url: 'javascript:alert(1)' }))).toMatch(/disallowed scheme/);
+        expect(validateBulkItem(makeItem({ url: 'javascript:alert(1)' }))).toMatch(
+            /disallowed scheme/,
+        );
     });
 
     it('rejects the whole import before any request when an item is invalid', async () => {
@@ -190,7 +204,9 @@ describe('validateApiKey', () => {
         vi.useFakeTimers();
         const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
         vi.stubGlobal('fetch', fetchMock);
-        const assertion = expect(validateApiKey('valid-but-offline')).rejects.toBeInstanceOf(TypeError);
+        const assertion = expect(validateApiKey('valid-but-offline')).rejects.toBeInstanceOf(
+            TypeError,
+        );
         await vi.runAllTimersAsync();
         await assertion;
         // retried, not treated as a verdict on the key
@@ -219,4 +235,3 @@ describe('validateApiKey', () => {
         await assertion;
     });
 });
-

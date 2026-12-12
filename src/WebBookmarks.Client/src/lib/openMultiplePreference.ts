@@ -48,7 +48,9 @@ export function parseOpenMultiplePreference(value: unknown): OpenMultiplePrefere
     };
 }
 
-export function parseStoredOpenMultiplePreference(value: string | null): OpenMultiplePreference | null {
+export function parseStoredOpenMultiplePreference(
+    value: string | null,
+): OpenMultiplePreference | null {
     if (!value) return null;
     try {
         return parseOpenMultiplePreference(JSON.parse(value) as unknown);
@@ -72,7 +74,9 @@ export function compareOpenMultiplePreferences(
 
 export function readOpenMultiplePreference(): OpenMultiplePreference | null {
     try {
-        return parseStoredOpenMultiplePreference(localStorage.getItem(OPEN_MULTIPLE_PREFERENCE_KEY));
+        return parseStoredOpenMultiplePreference(
+            localStorage.getItem(OPEN_MULTIPLE_PREFERENCE_KEY),
+        );
     } catch (error) {
         console.error('[WebBookmarks] Could not read the open-multiple preference:', error);
         return null;

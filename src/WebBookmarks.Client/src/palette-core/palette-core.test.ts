@@ -59,7 +59,13 @@ describe('resolveShortcutTargets', () => {
     const bookmarks = [
         bm({ id: 1, name: 'GitHub', shortcut: 'gh', url: 'https://github.com' }),
         bm({ id: 2, name: 'GitLab', shortcut: 'gl', url: 'https://gitlab.com' }),
-        bm({ id: 3, name: 'Google', shortcut: 'g', url: 'https://google.com', urls: 'https://google.com/search?q={q}' }),
+        bm({
+            id: 3,
+            name: 'Google',
+            shortcut: 'g',
+            url: 'https://google.com',
+            urls: 'https://google.com/search?q={q}',
+        }),
     ];
 
     it('returns nothing for blank input', () => {
@@ -67,7 +73,9 @@ describe('resolveShortcutTargets', () => {
     });
 
     it('matches an exact alias', () => {
-        expect(resolveShortcutTargets('gh', bookmarks)).toEqual([{ id: 1, name: 'GitHub', url: 'https://github.com' }]);
+        expect(resolveShortcutTargets('gh', bookmarks)).toEqual([
+            { id: 1, name: 'GitHub', url: 'https://github.com' },
+        ]);
     });
 
     it('falls back to partial alias match when no exact match', () => {
@@ -134,7 +142,12 @@ describe('resolveBookmarkUrl', () => {
         expect(resolveBookmarkUrl(b, 'g hello world')).toBe('https://s.com?q=hello%20world');
     });
     it('substitutes {q} when first word is a name prefix', () => {
-        const b = bm({ name: 'Seek', shortcut: '', urls: 'https://s.com?q={q}', url: 'https://s.com' });
+        const b = bm({
+            name: 'Seek',
+            shortcut: '',
+            urls: 'https://s.com?q={q}',
+            url: 'https://s.com',
+        });
         expect(resolveBookmarkUrl(b, 'seek msft')).toBe('https://s.com?q=msft');
     });
     it('returns plain url when only one word', () => {
@@ -212,8 +225,18 @@ describe('filterEntries', () => {
         entry({ kind: 'bookmark', label: 'Recent', isRecent: true, bookmark: bm({ id: 9 }) }),
         entry({ kind: 'group', label: 'Work', alias: '' }),
         entry({ kind: 'bookmark', label: 'GitHub', alias: 'gh', bookmark: bm({ id: 1 }) }),
-        entry({ kind: 'bookmark', label: 'Gmail', alias: 'gm', bookmark: bm({ id: 2, isFavorite: true }) }),
-        entry({ kind: 'action', label: 'New bookmark', secondary: 'Create', action: 'new-bookmark' }),
+        entry({
+            kind: 'bookmark',
+            label: 'Gmail',
+            alias: 'gm',
+            bookmark: bm({ id: 2, isFavorite: true }),
+        }),
+        entry({
+            kind: 'action',
+            label: 'New bookmark',
+            secondary: 'Create',
+            action: 'new-bookmark',
+        }),
     ];
 
     it('returns all entries (incl. recents) for empty query', () => {
@@ -278,10 +301,15 @@ describe('buildPaletteEntries', () => {
     });
 
     it('skips stale MRU ids and caps recents at MRU_LIMIT', () => {
-        const items = Array.from({ length: MRU_LIMIT + 3 }, (_, i) => bm({ id: i + 1, name: `B${i + 1}` }));
+        const items = Array.from({ length: MRU_LIMIT + 3 }, (_, i) =>
+            bm({ id: i + 1, name: `B${i + 1}` }),
+        );
         const groups = [group('G', items)];
         // MRU references a stale id (999) plus more than MRU_LIMIT valid ids.
-        const mru: MruEntry[] = [{ id: 999, count: 1, ts: 999 }, ...items.map((b, i) => ({ id: b.id, count: 1, ts: i }))];
+        const mru: MruEntry[] = [
+            { id: 999, count: 1, ts: 999 },
+            ...items.map((b, i) => ({ id: b.id, count: 1, ts: i })),
+        ];
 
         const out = buildPaletteEntries(groups, mru, []);
         const recents = out.filter((e) => e.isRecent);

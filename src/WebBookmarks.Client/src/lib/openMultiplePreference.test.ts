@@ -29,10 +29,7 @@ describe('open-multiple preference', () => {
         const newer = { ...appRecord, updatedAt: appRecord.updatedAt + 1, mode: 'tabs' as const };
         expect(compareOpenMultiplePreferences(newer, appRecord)).toBeGreaterThan(0);
         expect(
-            compareOpenMultiplePreferences(
-                { ...appRecord, source: 'userscript' },
-                appRecord,
-            ),
+            compareOpenMultiplePreferences({ ...appRecord, source: 'userscript' }, appRecord),
         ).toBeGreaterThan(0);
         expect(compareOpenMultiplePreferences(null, appRecord)).toBeLessThan(0);
     });
@@ -56,11 +53,15 @@ describe('open-multiple preference', () => {
     it('trusts only the configured app origins', () => {
         expect(isTrustedOpenMultipleOrigin('https://web-bookmarks.headlonglabs.com')).toBe(true);
         expect(isTrustedOpenMultipleOrigin('http://192.168.2.14:8792')).toBe(true);
-        expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8792')).toBe(true);
-        expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8793')).toBe(false);
-        expect(isTrustedOpenMultipleOrigin('https://evil.example')).toBe(false);
-        expect(isTrustedOpenMultipleOrigin('https://web-bookmarks.headlonglabs.com.evil.example')).toBe(
+        expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8792')).toBe(
+            true,
+        );
+        expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8793')).toBe(
             false,
         );
+        expect(isTrustedOpenMultipleOrigin('https://evil.example')).toBe(false);
+        expect(
+            isTrustedOpenMultipleOrigin('https://web-bookmarks.headlonglabs.com.evil.example'),
+        ).toBe(false);
     });
 });

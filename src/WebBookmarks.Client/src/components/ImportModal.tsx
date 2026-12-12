@@ -89,7 +89,9 @@ export default function ImportModal({ activeProfile, profiles, onClose, onImport
     };
 
     const toggleOne = (index: number) => {
-        setParsed((prev) => prev.map((b, i) => (i === index ? { ...b, selected: !b.selected } : b)));
+        setParsed((prev) =>
+            prev.map((b, i) => (i === index ? { ...b, selected: !b.selected } : b)),
+        );
     };
 
     const editField = (index: number, field: keyof ParsedBookmark, value: string) => {
@@ -97,7 +99,10 @@ export default function ImportModal({ activeProfile, profiles, onClose, onImport
     };
 
     const allGroups = useMemo(
-        () => [...new Set([...existingGroups, ...customGroups, ...parsed.map((p) => p.folder)])].sort(),
+        () =>
+            [
+                ...new Set([...existingGroups, ...customGroups, ...parsed.map((p) => p.folder)]),
+            ].sort(),
         [existingGroups, customGroups, parsed],
     );
 
@@ -155,150 +160,165 @@ export default function ImportModal({ activeProfile, profiles, onClose, onImport
     return (
         <Modal title="Import Bookmarks" onClose={onClose} contentClassName="modal-wide">
             <div className="modal-body-custom">
-                    <div className="modal-field">
-                        <label>Select Edge favorites HTML export file</label>
-                        <input
-                            ref={fileRef}
-                            type="file"
-                            accept=".html,.htm"
-                            className="form-control form-control-sm"
-                            onChange={handleFile}
-                        />
-                    </div>
+                <div className="modal-field">
+                    <label>Select Edge favorites HTML export file</label>
+                    <input
+                        ref={fileRef}
+                        type="file"
+                        accept=".html,.htm"
+                        className="form-control form-control-sm"
+                        onChange={handleFile}
+                    />
+                </div>
 
-                    {parsed.length > 0 && (
-                        <>
-                            <div className="bulk-toolbar">
-                                <label className="checkbox-label">
-                                    <input
-                                        type="checkbox"
-                                        className="form-check-input"
-                                        checked={selectedCount === parsed.length}
-                                        onChange={(e) => toggleAll(e.target.checked)}
-                                    />
-                                    <span>
-                                        Select All ({selectedCount}/{parsed.length})
-                                    </span>
-                                </label>
-                                <span className="bulk-info">
-                                    {folders.length} folder{folders.length !== 1 ? 's' : ''} found
+                {parsed.length > 0 && (
+                    <>
+                        <div className="bulk-toolbar">
+                            <label className="checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    className="form-check-input"
+                                    checked={selectedCount === parsed.length}
+                                    onChange={(e) => toggleAll(e.target.checked)}
+                                />
+                                <span>
+                                    Select All ({selectedCount}/{parsed.length})
                                 </span>
-                                <label className="bulk-profile-label">
-                                    Profile:
-                                    <DarkSelect
-                                        className="bulk-profile-select"
-                                        value={profile}
-                                        options={[
-                                            ...profiles.map((p) => ({ value: p, label: p })),
-                                            ...(!profiles.includes('all') ? [{ value: 'all', label: 'all' }] : []),
-                                        ]}
-                                        onChange={setProfile}
-                                    />
-                                </label>
-                            </div>
-                            <div className="bulk-table-wrap">
-                                <table className="bulk-table">
-                                    <thead>
-                                        <tr>
-                                            <th style={{ width: 36 }}></th>
-                                            <th>Name</th>
-                                            <th>URL</th>
-                                            <th>Folder → Group</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {parsed.map((b, i) => (
-                                            <tr key={i} className={b.selected ? '' : 'bulk-row-dim'}>
-                                                <td>
-                                                    <input
-                                                        type="checkbox"
-                                                        className="form-check-input"
-                                                        checked={b.selected}
-                                                        onChange={() => toggleOne(i)}
-                                                    />
-                                                </td>
-                                                <td>
-                                                    <input
-                                                        className="bulk-edit-input"
-                                                        value={b.name}
-                                                        onChange={(e) => editField(i, 'name', e.target.value)}
-                                                    />
-                                                </td>
-                                                <td>
-                                                    <input
-                                                        className="bulk-edit-input bulk-url-cell"
-                                                        value={b.url}
-                                                        onChange={(e) => editField(i, 'url', e.target.value)}
-                                                    />
-                                                </td>
-                                                <td>
-                                                    {newGroupRow === i ? (
-                                                        <input
-                                                            ref={newGroupRef}
-                                                            className="bulk-edit-input"
-                                                            placeholder="New group name..."
-                                                            value={newGroupValue}
-                                                            onChange={(e) => setNewGroupValue(e.target.value)}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === 'Enter') commitNewGroup(i);
-                                                                if (e.key === 'Escape') {
-                                                                    setNewGroupRow(null);
-                                                                    setNewGroupValue('');
-                                                                }
-                                                            }}
-                                                            onBlur={() => commitNewGroup(i)}
-                                                        />
-                                                    ) : (
-                                                        <DarkSelect
-                                                            className="dark-select-inline"
-                                                            value={b.folder}
-                                                            options={[
-                                                                { value: '__new__', label: '+ New Group...' },
-                                                                ...allGroups.map((g) => ({ value: g, label: g })),
-                                                            ]}
-                                                            onChange={(v) => {
-                                                                if (v === '__new__') {
-                                                                    setNewGroupRow(i);
-                                                                    setNewGroupValue('');
-                                                                } else {
-                                                                    editField(i, 'folder', v);
-                                                                }
-                                                            }}
-                                                        />
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </>
-                    )}
-
-                    {done !== null && (
-                        <div className="bulk-success">
-                            Successfully imported {done} bookmark{done !== 1 ? 's' : ''}.
+                            </label>
+                            <span className="bulk-info">
+                                {folders.length} folder{folders.length !== 1 ? 's' : ''} found
+                            </span>
+                            <label className="bulk-profile-label">
+                                Profile:
+                                <DarkSelect
+                                    className="bulk-profile-select"
+                                    value={profile}
+                                    options={[
+                                        ...profiles.map((p) => ({ value: p, label: p })),
+                                        ...(!profiles.includes('all')
+                                            ? [{ value: 'all', label: 'all' }]
+                                            : []),
+                                    ]}
+                                    onChange={setProfile}
+                                />
+                            </label>
                         </div>
-                    )}
-                    {error && <div className="modal-error">{error}</div>}
-                </div>
-                <div className="modal-footer-custom">
-                    <button type="button" className="btn-modal btn-modal-cancel" onClick={onClose}>
-                        Close
+                        <div className="bulk-table-wrap">
+                            <table className="bulk-table">
+                                <thead>
+                                    <tr>
+                                        <th style={{ width: 36 }}></th>
+                                        <th>Name</th>
+                                        <th>URL</th>
+                                        <th>Folder → Group</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {parsed.map((b, i) => (
+                                        <tr key={i} className={b.selected ? '' : 'bulk-row-dim'}>
+                                            <td>
+                                                <input
+                                                    type="checkbox"
+                                                    className="form-check-input"
+                                                    checked={b.selected}
+                                                    onChange={() => toggleOne(i)}
+                                                />
+                                            </td>
+                                            <td>
+                                                <input
+                                                    className="bulk-edit-input"
+                                                    value={b.name}
+                                                    onChange={(e) =>
+                                                        editField(i, 'name', e.target.value)
+                                                    }
+                                                />
+                                            </td>
+                                            <td>
+                                                <input
+                                                    className="bulk-edit-input bulk-url-cell"
+                                                    value={b.url}
+                                                    onChange={(e) =>
+                                                        editField(i, 'url', e.target.value)
+                                                    }
+                                                />
+                                            </td>
+                                            <td>
+                                                {newGroupRow === i ? (
+                                                    <input
+                                                        ref={newGroupRef}
+                                                        className="bulk-edit-input"
+                                                        placeholder="New group name..."
+                                                        value={newGroupValue}
+                                                        onChange={(e) =>
+                                                            setNewGroupValue(e.target.value)
+                                                        }
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter')
+                                                                commitNewGroup(i);
+                                                            if (e.key === 'Escape') {
+                                                                setNewGroupRow(null);
+                                                                setNewGroupValue('');
+                                                            }
+                                                        }}
+                                                        onBlur={() => commitNewGroup(i)}
+                                                    />
+                                                ) : (
+                                                    <DarkSelect
+                                                        className="dark-select-inline"
+                                                        value={b.folder}
+                                                        options={[
+                                                            {
+                                                                value: '__new__',
+                                                                label: '+ New Group...',
+                                                            },
+                                                            ...allGroups.map((g) => ({
+                                                                value: g,
+                                                                label: g,
+                                                            })),
+                                                        ]}
+                                                        onChange={(v) => {
+                                                            if (v === '__new__') {
+                                                                setNewGroupRow(i);
+                                                                setNewGroupValue('');
+                                                            } else {
+                                                                editField(i, 'folder', v);
+                                                            }
+                                                        }}
+                                                    />
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
+                )}
+
+                {done !== null && (
+                    <div className="bulk-success">
+                        Successfully imported {done} bookmark{done !== 1 ? 's' : ''}.
+                    </div>
+                )}
+                {error && <div className="modal-error">{error}</div>}
+            </div>
+            <div className="modal-footer-custom">
+                <button type="button" className="btn-modal btn-modal-cancel" onClick={onClose}>
+                    Close
+                </button>
+                {parsed.length > 0 && done === null && (
+                    <button
+                        type="button"
+                        className="btn-modal btn-modal-save"
+                        disabled={importing || selectedCount === 0}
+                        onClick={handleImport}
+                    >
+                        {importing
+                            ? 'Importing...'
+                            : `Import ${selectedCount} Bookmark${selectedCount !== 1 ? 's' : ''}`}
                     </button>
-                    {parsed.length > 0 && done === null && (
-                        <button
-                            type="button"
-                            className="btn-modal btn-modal-save"
-                            disabled={importing || selectedCount === 0}
-                            onClick={handleImport}
-                        >
-                            {importing
-                                ? 'Importing...'
-                                : `Import ${selectedCount} Bookmark${selectedCount !== 1 ? 's' : ''}`}
-                        </button>
-                    )}
-                </div>
+                )}
+            </div>
         </Modal>
     );
 }

@@ -15,9 +15,10 @@ fi
 
 # .NET build check (API) — use temp output to avoid locking conflicts with running server
 echo "  Checking .NET build..."
-dotnet build src/WebBookmarks.Api/WebBookmarks.Api.csproj --no-restore -c Release -v q -o .git/prebuild-tmp 2>&1
+TEMP_OUTPUT=$(mktemp -d "$(git rev-parse --git-path prebuild-tmp).XXXXXX") || exit 1
+trap 'rm -rf -- "$TEMP_OUTPUT"' EXIT
+dotnet build src/WebBookmarks.Api/WebBookmarks.Api.csproj --no-restore -c Release -v q -o "$TEMP_OUTPUT" 2>&1
 DOTNET_EXIT=$?
-rm -rf .git/prebuild-tmp
 
 if [ $DOTNET_EXIT -ne 0 ]; then
     echo "❌ .NET build failed. Fix errors before committing."

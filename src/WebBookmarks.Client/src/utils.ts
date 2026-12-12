@@ -4,10 +4,18 @@ import { readOpenMultipleMode } from './lib/openMultiplePreference';
 
 export { wildcardMatch, resolveBookmarkUrl, sanitizeUrl } from './palette-core';
 
-export function openUrls(items: Pick<WebBookmarksItem, 'id' | 'name' | 'url'>[], openInNewTab = false, query = '') {
+export function openUrls(
+    items: Pick<WebBookmarksItem, 'id' | 'name' | 'url'>[],
+    openInNewTab = false,
+    query = '',
+) {
     if (items.length === 0) return;
     if (items.length > 1 && readOpenMultipleMode() === 'cards') {
-        const cardsUrl = buildCardsUrl(window.location.href, items.map((item) => item.id), query);
+        const cardsUrl = buildCardsUrl(
+            window.location.href,
+            items.map((item) => item.id),
+            query,
+        );
         if (openInNewTab) {
             const cardWindow = window.open(cardsUrl, '_blank');
             if (cardWindow) {
@@ -47,7 +55,11 @@ export function openUrls(items: Pick<WebBookmarksItem, 'id' | 'name' | 'url'>[],
 }
 
 // Matching and URL resolution are shared with the palette.
-export function navigateByShortcut(input: string, bookmarks: WebBookmarksItem[], openInNewTab = false): boolean {
+export function navigateByShortcut(
+    input: string,
+    bookmarks: WebBookmarksItem[],
+    openInNewTab = false,
+): boolean {
     const targets = resolveShortcutTargets(input, bookmarks);
     if (targets.length === 0) return false;
     openUrls(targets, openInNewTab, input);

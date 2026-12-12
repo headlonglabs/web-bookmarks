@@ -18,7 +18,10 @@ export function useBookmarkGroups(bookmarks: WebBookmarksItem[], searchFilter: s
             map.set(b.bookmarkGroup, list);
         }
         return Array.from(map.entries())
-            .map(([name, items]) => ({ name, items: items.sort((a, b) => a.sortOrder - b.sortOrder) }))
+            .map(([name, items]) => ({
+                name,
+                items: items.sort((a, b) => a.sortOrder - b.sortOrder),
+            }))
             .sort((a, b) => a.name.localeCompare(b.name));
     }, [bookmarks]);
 

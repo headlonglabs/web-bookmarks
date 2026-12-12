@@ -2,8 +2,7 @@ import type { WebBookmarksItem } from './types';
 import { getApiKey, clearApiKey, notifyUnauthorized } from './auth';
 
 const API_BASE =
-    import.meta.env.VITE_API_BASE ??
-    (import.meta.env.PROD ? '/api/bookmarks' : '/api/bookmarks');
+    import.meta.env.VITE_API_BASE ?? (import.meta.env.PROD ? '/api/bookmarks' : '/api/bookmarks');
 
 // Per-request timeout, and a transient-only retry policy. We retry network
 // errors/timeouts and a small set of transient HTTP statuses with exponential
@@ -15,7 +14,9 @@ export async function isGatewayAuthEnabled(): Promise<boolean> {
         const res = await fetchWithTimeout(authModeUrl);
         if (!res.ok) return false;
         const mode: unknown = await res.json();
-        return typeof mode === 'object' && mode !== null && 'gateway' in mode && mode.gateway === true;
+        return (
+            typeof mode === 'object' && mode !== null && 'gateway' in mode && mode.gateway === true
+        );
     } catch {
         return false;
     }
@@ -57,7 +58,8 @@ export function isRetryable(err: unknown): boolean {
     if (err instanceof Error && err.message === 'Unauthorized') return false;
     // Request timeout: fetchWithTimeout aborts the controller, which rejects with
     // an AbortError (a DOMException in browsers, not an Error subclass) → retry.
-    if (typeof err === 'object' && err !== null && (err as { name?: string }).name === 'AbortError') return true;
+    if (typeof err === 'object' && err !== null && (err as { name?: string }).name === 'AbortError')
+        return true;
     // Genuine network failures make fetch() reject with a TypeError → retry.
     if (err instanceof TypeError) return true;
     // Everything else is deterministic and won't recover on retry — e.g. a
@@ -133,7 +135,9 @@ async function request<T>(
 // "couldn't reach the server".
 export async function validateApiKey(key: string): Promise<boolean> {
     return withRetry(async () => {
-        const res = await fetchWithTimeout(`${API_BASE}/profiles`, { headers: { 'X-Api-Key': key } });
+        const res = await fetchWithTimeout(`${API_BASE}/profiles`, {
+            headers: { 'X-Api-Key': key },
+        });
         if (res.ok) return true;
         if (res.status === 401 || res.status === 403) return false;
         // Not an auth verdict — surface it (retryable if transient) rather than
@@ -142,7 +146,10 @@ export async function validateApiKey(key: string): Promise<boolean> {
     });
 }
 
-export async function fetchBookmarks(includeHidden = false, profile?: string): Promise<WebBookmarksItem[]> {
+export async function fetchBookmarks(
+    includeHidden = false,
+    profile?: string,
+): Promise<WebBookmarksItem[]> {
     const params = new URLSearchParams();
     if (includeHidden) params.set('includeHidden', 'true');
     if (profile) params.set('profile', profile);
@@ -151,8 +158,8 @@ export async function fetchBookmarks(includeHidden = false, profile?: string): P
     return withRetry(async () => {
         const res = await apiFetch(url);
         if (!res.ok) throw new HttpError(res.status, `Failed to fetch bookmarks: ${res.status}`);
-        const data: unknown[] = await res.json();
-        return data.map((raw: any) => ({
+        const data: WebBookmarksItem[] = await res.json();
+        return data.map((raw) => ({
             ...raw,
             name: raw.name ?? '',
             shortcut: raw.shortcut ?? '',
@@ -160,7 +167,7 @@ export async function fetchBookmarks(includeHidden = false, profile?: string): P
             url: raw.url ?? '',
             bookmarkGroup: raw.bookmarkGroup ?? '',
             profile: raw.profile ?? '',
-        })) as WebBookmarksItem[];
+        }));
     });
 }
 
@@ -178,7 +185,11 @@ export function deleteBookmark(id: number): Promise<void> {
 
 export function reorderBookmarks(entries: { id: number; sortOrder: number }[]): Promise<void> {
     return inBulkChunks(entries, (chunk) =>
-        request<void>(`${API_BASE}/reorder`, { method: 'POST', body: chunk, label: 'reorder bookmarks' }),
+        request<void>(`${API_BASE}/reorder`, {
+            method: 'POST',
+            body: chunk,
+            label: 'reorder bookmarks',
+        }),
     ).then(() => undefined);
 }
 
@@ -241,10 +252,14 @@ export function hasUnsafeScheme(value: string | null | undefined): boolean {
 export function validateBulkItem(item: Omit<WebBookmarksItem, 'id'>): string | null {
     if (!item.name || !item.name.trim()) return 'Name is required.';
     if (item.name.length > 200) return 'Name must be 200 characters or fewer.';
-    if (item.shortcut && item.shortcut.length > 100) return 'Shortcut must be 100 characters or fewer.';
-    if (item.description && item.description.length > 1000) return 'Description must be 1000 characters or fewer.';
-    if (item.bookmarkGroup && item.bookmarkGroup.length > 200) return 'Group must be 200 characters or fewer.';
-    if (item.profile && item.profile.length > 100) return 'Profile must be 100 characters or fewer.';
+    if (item.shortcut && item.shortcut.length > 100)
+        return 'Shortcut must be 100 characters or fewer.';
+    if (item.description && item.description.length > 1000)
+        return 'Description must be 1000 characters or fewer.';
+    if (item.bookmarkGroup && item.bookmarkGroup.length > 200)
+        return 'Group must be 200 characters or fewer.';
+    if (item.profile && item.profile.length > 100)
+        return 'Profile must be 100 characters or fewer.';
     if (item.url && item.url.length > 2048) return 'URL must be 2048 characters or fewer.';
     if (item.urls && item.urls.length > 4096) return 'URLs must be 4096 characters or fewer.';
     if (hasUnsafeScheme(item.url)) return 'URL uses a disallowed scheme.';
@@ -252,7 +267,9 @@ export function validateBulkItem(item: Omit<WebBookmarksItem, 'id'>): string | n
     return null;
 }
 
-export function bulkCreateBookmarks(items: Omit<WebBookmarksItem, 'id'>[]): Promise<{ imported: number }> {
+export function bulkCreateBookmarks(
+    items: Omit<WebBookmarksItem, 'id'>[],
+): Promise<{ imported: number }> {
     // Validate the WHOLE payload before sending any chunk. inBulkChunks commits
     // chunks sequentially, so a later chunk rejected by the API would leave the
     // earlier chunks already written — the UI reports total failure and a retry
@@ -261,11 +278,17 @@ export function bulkCreateBookmarks(items: Omit<WebBookmarksItem, 'id'>[]): Prom
     for (let i = 0; i < items.length; i++) {
         const err = validateBulkItem(items[i]);
         if (err) {
-            return Promise.reject(new Error(`Bookmark ${i + 1} ("${items[i].name || 'untitled'}"): ${err}`));
+            return Promise.reject(
+                new Error(`Bookmark ${i + 1} ("${items[i].name || 'untitled'}"): ${err}`),
+            );
         }
     }
     return inBulkChunks(items, (chunk) =>
-        request<{ imported: number }>(`${API_BASE}/bulk`, { method: 'POST', body: chunk, label: 'bulk import' }),
+        request<{ imported: number }>(`${API_BASE}/bulk`, {
+            method: 'POST',
+            body: chunk,
+            label: 'bulk import',
+        }),
     ).then((results) => ({ imported: results.reduce((sum, r) => sum + r.imported, 0) }));
 }
 
@@ -295,7 +318,11 @@ export function bulkUpdateBookmarks(
 
 export function bulkDeleteBookmarks(ids: number[]): Promise<{ deleted: number }> {
     return inBulkChunks(ids, (chunk) =>
-        request<{ deleted: number }>(`${API_BASE}/bulk-delete`, { method: 'POST', body: chunk, label: 'bulk delete' }),
+        request<{ deleted: number }>(`${API_BASE}/bulk-delete`, {
+            method: 'POST',
+            body: chunk,
+            label: 'bulk delete',
+        }),
     ).then((results) => ({ deleted: results.reduce((sum, r) => sum + r.deleted, 0) }));
 }
 

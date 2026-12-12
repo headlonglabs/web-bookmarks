@@ -17,7 +17,12 @@ it('updates the prompt indicator when the multiple-bookmark mode changes', () =>
     document.body.append(host);
     const root = createRoot(host);
     const render = (mode: 'tabs' | 'cards') => (
-        <PromptModal message="Shortcut" openMultipleMode={mode} onSubmit={vi.fn()} onCancel={vi.fn()} />
+        <PromptModal
+            message="Shortcut"
+            openMultipleMode={mode}
+            onSubmit={vi.fn()}
+            onCancel={vi.fn()}
+        />
     );
     act(() => root.render(render('tabs')));
     expect(host.querySelector('.prompt-open-multiple')?.textContent).toBe('Browser tabs');

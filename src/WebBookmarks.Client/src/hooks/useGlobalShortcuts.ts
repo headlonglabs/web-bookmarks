@@ -58,7 +58,9 @@ export function useGlobalShortcuts({
                 return;
             }
             if (e.key === '`' && e.ctrlKey) {
-                const visible = profilesRef.current.filter((p) => p !== 'all' && !disabledProfilesRef.current.has(p));
+                const visible = profilesRef.current.filter(
+                    (p) => p !== 'all' && !disabledProfilesRef.current.has(p),
+                );
                 if (visible.length < 2) return;
                 e.preventDefault();
                 const idx = visible.indexOf(activeProfileRef.current);

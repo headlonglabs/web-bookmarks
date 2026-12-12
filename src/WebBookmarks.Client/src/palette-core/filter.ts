@@ -15,11 +15,18 @@ function googleSearchEntry(payload: string, secondary: string): PaletteEntry {
 // Per-entry cache of lower-cased searchable fields, keyed by the entry object so
 // it's naturally evicted when the palette rebuilds its entries (new objects). This
 // avoids re-lower-casing label/secondary/alias for every entry on every keystroke.
-const lowerFieldsCache = new WeakMap<PaletteEntry, { label: string; secondary: string; alias: string }>();
+const lowerFieldsCache = new WeakMap<
+    PaletteEntry,
+    { label: string; secondary: string; alias: string }
+>();
 function lowerFields(e: PaletteEntry): { label: string; secondary: string; alias: string } {
     let f = lowerFieldsCache.get(e);
     if (!f) {
-        f = { label: e.label.toLowerCase(), secondary: e.secondary.toLowerCase(), alias: e.alias.toLowerCase() };
+        f = {
+            label: e.label.toLowerCase(),
+            secondary: e.secondary.toLowerCase(),
+            alias: e.alias.toLowerCase(),
+        };
         lowerFieldsCache.set(e, f);
     }
     return f;
@@ -72,18 +79,28 @@ export function filterEntries(allEntries: PaletteEntry[], searchPart: string): P
     let result: PaletteEntry[];
     if (q.startsWith('>')) {
         const sub = q.slice(1).trim().toLowerCase();
-        result = allEntries.filter((e) => !e.isRecent && e.kind === 'action' && matchLabelSecondary(e, sub));
+        result = allEntries.filter(
+            (e) => !e.isRecent && e.kind === 'action' && matchLabelSecondary(e, sub),
+        );
     } else if (q.startsWith('/')) {
         const sub = q.slice(1).trim().toLowerCase();
-        result = allEntries.filter((e) => !e.isRecent && e.kind === 'bookmark' && matchLabelSecondaryAlias(e, sub));
+        result = allEntries.filter(
+            (e) => !e.isRecent && e.kind === 'bookmark' && matchLabelSecondaryAlias(e, sub),
+        );
     } else if (q.startsWith('@')) {
         const sub = q.slice(1).trim().toLowerCase();
-        result = allEntries.filter((e) => !e.isRecent && e.kind === 'group' && matchLabelSecondary(e, sub));
+        result = allEntries.filter(
+            (e) => !e.isRecent && e.kind === 'group' && matchLabelSecondary(e, sub),
+        );
     } else if (q.startsWith('*')) {
         const sub = q.slice(1).trim().toLowerCase();
         result = allEntries
             .filter(
-                (e) => !e.isRecent && e.kind === 'bookmark' && e.bookmark?.isFavorite && matchLabelSecondaryAlias(e, sub),
+                (e) =>
+                    !e.isRecent &&
+                    e.kind === 'bookmark' &&
+                    e.bookmark?.isFavorite &&
+                    matchLabelSecondaryAlias(e, sub),
             )
             .sort((a, b) => a.label.localeCompare(b.label));
     } else {
@@ -107,7 +124,8 @@ export function filterEntries(allEntries: PaletteEntry[], searchPart: string): P
         if (q.includes(' ')) {
             const shortcutPart = q.split(/\s+/)[0].toLowerCase();
             for (const e of allEntries) {
-                if (e.isRecent || e.kind !== 'bookmark' || !e.bookmark?.urls || seen.has(e)) continue;
+                if (e.isRecent || e.kind !== 'bookmark' || !e.bookmark?.urls || seen.has(e))
+                    continue;
                 const f = lowerFields(e);
                 if (f.alias === shortcutPart || f.label.startsWith(shortcutPart)) push(e);
             }

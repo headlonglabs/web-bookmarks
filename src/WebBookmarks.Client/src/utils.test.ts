@@ -83,9 +83,13 @@ describe('openUrls (new tabs)', () => {
 
     it('opens the hosted cards URL and requests focus', () => {
         vi.stubGlobal('localStorage', {
-            getItem: () => JSON.stringify({
-                mode: 'cards', updatedAt: 1, version: 1, source: 'app',
-            }),
+            getItem: () =>
+                JSON.stringify({
+                    mode: 'cards',
+                    updatedAt: 1,
+                    version: 1,
+                    source: 'app',
+                }),
         });
         const frame = document.createElement('iframe');
         document.body.appendChild(frame);
@@ -94,9 +98,17 @@ describe('openUrls (new tabs)', () => {
         const focus = vi.spyOn(cardWindow, 'focus').mockImplementation(() => {});
         vi.spyOn(window, 'open').mockReturnValue(cardWindow);
         try {
-            openUrls([{ id: 2, name: 'a', url: 'https://a.example' }, { id: 1, name: 'b', url: 'https://b.example' }], true, 'search terms');
+            openUrls(
+                [
+                    { id: 2, name: 'a', url: 'https://a.example' },
+                    { id: 1, name: 'b', url: 'https://b.example' },
+                ],
+                true,
+                'search terms',
+            );
             expect(window.open).toHaveBeenCalledWith(
-                `${new URL(window.location.href).origin}/cards#ids=2%2C1&query=search+terms`, '_blank',
+                `${new URL(window.location.href).origin}/cards#ids=2%2C1&query=search+terms`,
+                '_blank',
             );
             expect(focus).toHaveBeenCalledOnce();
         } finally {
@@ -135,7 +147,13 @@ describe('openUrls (new tabs)', () => {
     it('reports a blocked first tab and still attempts the remaining tabs', () => {
         const open = vi.spyOn(window, 'open').mockReturnValue(null);
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        openUrls([{ id: 1, name: 'a', url: 'https://a.example' }, { id: 2, name: 'b', url: 'https://b.example' }], true);
+        openUrls(
+            [
+                { id: 1, name: 'a', url: 'https://a.example' },
+                { id: 2, name: 'b', url: 'https://b.example' },
+            ],
+            true,
+        );
         expect(open).toHaveBeenNthCalledWith(2, 'https://b.example', '_blank', 'noopener');
         expect(warn).toHaveBeenCalledOnce();
     });

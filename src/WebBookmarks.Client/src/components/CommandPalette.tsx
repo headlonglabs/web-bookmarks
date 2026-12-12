@@ -295,7 +295,7 @@ export default function CommandPalette({
         }
         actions.sort((a, b) => a.label.localeCompare(b.label));
         return buildPaletteEntries(groups, getMru(activeProfile), actions);
-    }, [groups, profiles, activeProfile, isPaletteMode]);
+    }, [groups, activeProfile, isPaletteMode]);
 
     // Detect if the query ends with " <numbers>" for number-selection mode
     const { searchPart, numberSelection } = useMemo(() => detectNumberSelection(query), [query]);
@@ -382,7 +382,7 @@ export default function CommandPalette({
             }
             if (!newTab) onClose(true);
         },
-        [onClose, onAction, isTouchDevice, newTabMode, query, searchPart, activeProfile],
+        [onClose, onAction, isTouchDevice, newTabMode, query, searchPart, activeProfile, showToast],
     );
 
     const openByNumbers = useCallback(
@@ -415,7 +415,11 @@ export default function CommandPalette({
                 const entry = displayList[idx];
                 if (entry?.kind === 'bookmark' && entry.bookmark) {
                     ids.push(entry.bookmark.id);
-                    toOpen.push({ id: entry.bookmark.id, name: entry.bookmark.name, url: entry.bookmark.url });
+                    toOpen.push({
+                        id: entry.bookmark.id,
+                        name: entry.bookmark.name,
+                        url: entry.bookmark.url,
+                    });
                 } else if (entry?.kind === 'group' && entry.group) {
                     for (const b of entry.group.items) {
                         ids.push(b.id);
@@ -590,7 +594,6 @@ export default function CommandPalette({
             activeProfile,
             onAction,
             cheatsheetOpen,
-            showToast,
             handleSubmit,
         ],
     );

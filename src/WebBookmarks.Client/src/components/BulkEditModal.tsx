@@ -13,10 +13,18 @@ interface Props {
     onChanged: () => void;
 }
 
-export default function BulkEditModal({ bookmarks, activeProfile, profiles, onClose, onChanged }: Props) {
+export default function BulkEditModal({
+    bookmarks,
+    activeProfile,
+    profiles,
+    onClose,
+    onChanged,
+}: Props) {
     const [selected, setSelected] = useState<Set<number>>(new Set());
     const [groups, setGroups] = useState<string[]>([]);
-    const [action, setAction] = useState<'profile' | 'group' | 'alias' | 'visible' | 'delete' | ''>('');
+    const [action, setAction] = useState<'profile' | 'group' | 'alias' | 'visible' | 'delete' | ''>(
+        '',
+    );
     const [targetVisible, setTargetVisible] = useState('true');
     const [targetProfile, setTargetProfile] = useState(activeProfile);
     const [targetGroup, setTargetGroup] = useState('');
@@ -85,7 +93,9 @@ export default function BulkEditModal({ bookmarks, activeProfile, profiles, onCl
                     return;
                 }
                 const res = await bulkUpdateBookmarks(ids, targetProfile);
-                setResult(`Updated profile on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`);
+                setResult(
+                    `Updated profile on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`,
+                );
                 onChanged();
             } else if (action === 'group') {
                 if (!targetGroup) {
@@ -94,15 +104,27 @@ export default function BulkEditModal({ bookmarks, activeProfile, profiles, onCl
                     return;
                 }
                 const res = await bulkUpdateBookmarks(ids, undefined, targetGroup);
-                setResult(`Updated group on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`);
+                setResult(
+                    `Updated group on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`,
+                );
                 onChanged();
             } else if (action === 'alias') {
                 const res = await bulkUpdateBookmarks(ids, undefined, undefined, targetAlias);
-                setResult(`Updated alias on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`);
+                setResult(
+                    `Updated alias on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`,
+                );
                 onChanged();
             } else if (action === 'visible') {
-                const res = await bulkUpdateBookmarks(ids, undefined, undefined, undefined, targetVisible === 'true');
-                setResult(`Updated visibility on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`);
+                const res = await bulkUpdateBookmarks(
+                    ids,
+                    undefined,
+                    undefined,
+                    undefined,
+                    targetVisible === 'true',
+                );
+                setResult(
+                    `Updated visibility on ${res.updated} bookmark${res.updated !== 1 ? 's' : ''}.`,
+                );
                 onChanged();
             }
         } catch (err) {
@@ -166,7 +188,10 @@ export default function BulkEditModal({ bookmarks, activeProfile, profiles, onCl
                             </thead>
                             <tbody>
                                 {filtered.map((b) => (
-                                    <tr key={b.id} className={selected.has(b.id) ? 'bulk-row-selected' : ''}>
+                                    <tr
+                                        key={b.id}
+                                        className={selected.has(b.id) ? 'bulk-row-selected' : ''}
+                                    >
                                         <td>
                                             <input
                                                 type="checkbox"
@@ -213,7 +238,9 @@ export default function BulkEditModal({ bookmarks, activeProfile, profiles, onCl
                                     value={targetProfile}
                                     options={[
                                         ...profiles.map((p) => ({ value: p, label: p })),
-                                        ...(!profiles.includes('all') ? [{ value: 'all', label: 'all' }] : []),
+                                        ...(!profiles.includes('all')
+                                            ? [{ value: 'all', label: 'all' }]
+                                            : []),
                                     ]}
                                     onChange={setTargetProfile}
                                 />
@@ -254,7 +281,11 @@ export default function BulkEditModal({ bookmarks, activeProfile, profiles, onCl
                             )}
 
                             {action && (
-                                <button className="btn-modal btn-modal-save" disabled={busy} onClick={handleApply}>
+                                <button
+                                    className="btn-modal btn-modal-save"
+                                    disabled={busy}
+                                    onClick={handleApply}
+                                >
                                     {busy ? 'Applying...' : `Apply to ${selected.size}`}
                                 </button>
                             )}
