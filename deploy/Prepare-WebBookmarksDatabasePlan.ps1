@@ -6,7 +6,7 @@ $archive='C:\ProgramData\SolutionDeploy\archives\web-bookmarks-migration-2026101
 if(-not(Test-Path $archive)){throw 'Protected migration archive must be prepared first.'}
 $manifest=Get-Content (Join-Path $ReleasePath 'deploy\application.json') -Raw|ConvertFrom-Json -AsHashtable
 Import-Module 'C:\ProgramData\SolutionDeploy\control\framework\src\PostgreSQL.psm1' -DisableNameChecking
-$snapshot=Get-PostgresSnapshot -PsqlPath 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -PassFile 'C:\ProgramData\JimlerTech\PostgreSQL\postgres.pgpass' -UserName postgres -HostIdentity '4B3D9000-B6D0-11EA-91A7-1B5B997B1500'
+$snapshot=Get-PostgresSnapshot -PsqlPath 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -PassFile 'C:\ProgramData\HeadlongLabs\PostgreSQL\postgres.pgpass' -UserName postgres -HostIdentity '4B3D9000-B6D0-11EA-91A7-1B5B997B1500'
 $plan=Get-PostgresProvisioningPlan -Manifest $manifest -Snapshot $snapshot
 $schemaLedgerRevoke='REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.solutiondeploy_schema FROM "'+$plan.roles.runtime+'";'
 if(-not $plan.runtimeGrantsSql.Contains($schemaLedgerRevoke)){throw 'PostgreSQL framework runtime-grant plan changed unexpectedly.'}
