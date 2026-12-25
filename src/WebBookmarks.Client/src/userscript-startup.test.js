@@ -132,7 +132,7 @@ describe('userscript startup during page loading', () => {
     it.each([
         'https://web-bookmarks.headlonglabs.com',
         'http://192.168.2.14:8792',
-        'https://jimbrownhome1.tail8ad282.ts.net:8792',
+        'https://headlonglabs-vps.tail8ad282.ts.net:8792',
     ])('announces a saved preference when the app bridge starts late at %s', async (origin) => {
         const dom = new JSDOM('<!doctype html><html></html>', {
             url: origin,
