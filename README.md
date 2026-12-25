@@ -142,7 +142,7 @@ To skip in an emergency: `git commit --no-verify`
 
 ### Current production hosting
 
-The production app runs on the OVHcloud VPS `headlonglabs-vps` (Ubuntu, systemd). Its own Cloudflare tunnel and Access app restrict the public hostname to your sign-in, and Tailscale Serve provides private access on port 8792. No public ports are open. See [`deploy/linux/README.md`](deploy/linux/README.md) for the rebuild runbook and home backups. The API uses a local SQLite database and listens only on loopback. The Tampermonkey script uses the public hostname with the browser's Cloudflare Access session, so Tailscale is not required.
+The production app runs on the OVHcloud VPS `headlonglabs-vps` (Ubuntu, systemd). Its own Cloudflare tunnel and Access app restrict the public hostname to your sign-in, and Tailscale Serve provides private access on port 8792. No public ports are open. The shared VPS toolkit in solution-deploy (`vps/`, driven by `vps/apps.json`) owns the server setup, releases, Cloudflare ingress, rebuild runbook and home backups. To release, build with `deploy\Build-WebBookmarksRelease.ps1`, pack it with `tar -czf web-bookmarks-<commit>.tar.gz -C <output> .`, copy it to the VPS and run `sudo bash ~/vps/linux/bootstrap.sh release web-bookmarks <tarball>`. The API uses a local SQLite database and listens only on loopback. The Tampermonkey script uses the public hostname with the browser's Cloudflare Access session, so Tailscale is not required.
 
 The Azure App Service (`webbookmarksapi`), its plan, and the Static Web App were deleted on 2026-10-18, along with the Azure deploy workflow. The original bookmark rows are still in the shared Azure SQL database.
 
@@ -154,7 +154,7 @@ Set `DatabaseProvider=Sqlite` and `ConnectionStrings__WebBookmarksSqlite=Data So
 - `/healthz` reads the bookmarks table and returns 503 if the file or table is unusable.
 - `ReadOnly=true` returns 503 for every write request on every route while reads and `/healthz` keep working. Use it while moving data.
 - Create a database only with the migration tool: `dotnet deploy/migration-tool/WebBookmarks.Migration.dll provision-sqlite <db> deploy/sqlite/001_initial.sql`. The tool also exports, imports, compares and checks SQLite and PostgreSQL copies. Row hashes use model types, and copies keep the highest Id ever issued, so deleted Ids are never reused. Run the tool without arguments for its commands.
-- Back up a live database with `VACUUM INTO` (`snapshot-sqlite` where there is no `sqlite3` CLI), never by copying the file. Verify a copy with `check-sqlite`. Copies are not in WAL mode, so run `enable-wal` (or `deploy/linux/bootstrap.sh restore-db`) before starting the app on a restored copy.
+- Back up a live database with `VACUUM INTO` (`snapshot-sqlite` where there is no `sqlite3` CLI), never by copying the file. Verify a copy with `check-sqlite`. Copies are not in WAL mode, so run `enable-wal` (or the solution-deploy `vps/linux/bootstrap.sh restore-db` step) before starting the app on a restored copy.
 - `node deploy/Test-WebBookmarksRelease.mjs --release <published dir>` checks a published release end to end against temporary databases (Node 22.13+). CI runs it on Linux.
 
 ## Infrastructure (retired Azure hosting)
