@@ -21,6 +21,10 @@ public class WebBookmarksContext : DbContext
             item.Property(b => b.Profile).HasMaxLength(100);
             item.Property(b => b.BookmarkGroup).HasMaxLength(200);
         }
+        else if (Database.IsSqlite())
+        {
+            item.ToTable("webbookmarkitems");
+        }
         else
         {
             modelBuilder.HasDefaultSchema("public");

@@ -11,15 +11,15 @@ Profile responses and saved profile lists must contain only strings. Profile rea
 are logged and shown with available bookmarks; a later successful bookmark read does not
 clear the profile error. Usable saved profiles and bookmarks remain available offline.
 
-A personal bookmark manager with a .NET 9 API, React frontend, and PostgreSQL database on `jimbrownhome1`.
+A personal bookmark manager with a .NET 10 API, React frontend, and SQLite database on an OVHcloud VPS (`headlonglabs-vps`).
 
 ## Architecture
 
 | Component | Technology                                     | Production host                            |
 | --------- | ---------------------------------------------- | ------------------------------------------ |
-| Frontend  | React 19 + Vite + Bootstrap 5                  | .NET API static hosting on `jimbrownhome1` |
-| API       | .NET 9 Minimal API + EF Core                   | Windows service task, loopback port 8792   |
-| Database  | PostgreSQL 18                                  | `web_bookmarks`, `public` schema           |
+| Frontend  | React 19 + Vite + Bootstrap 5                  | .NET API static hosting on `headlonglabs-vps` |
+| API       | .NET 10 Minimal API + EF Core                  | systemd service, loopback port 8792        |
+| Database  | SQLite (WAL)                                   | Single file in the app's shared data      |
 | Auth      | Microsoft-only Cloudflare Access and Tailscale | —                                          |
 
 ## Features
@@ -57,7 +57,7 @@ the matching script.
 
 ```
 src/
-├── WebBookmarks.Api/        # .NET 9 Minimal API
+├── WebBookmarks.Api/        # .NET 10 Minimal API
 └── WebBookmarks.Client/     # React + Vite (TypeScript)
 infra/                        # Bicep infrastructure-as-code
 .github/workflows/            # GitHub Actions CI/CD
@@ -80,7 +80,7 @@ Initial dialog-container focus has no outline. In None startup mode, iPhone and 
 
 ### Prerequisites
 
-- .NET 9 SDK
+- .NET 10 SDK (pinned in `global.json`)
 - Node.js 20+
 - Azure CLI (for Azure SQL local development)
 
@@ -142,9 +142,20 @@ To skip in an emergency: `git commit --no-verify`
 
 ### Current production hosting
 
-The production app runs on `jimbrownhome1`. Cloudflare Access restricts the public hostname to Microsoft identities, and Tailscale provides private access on port 8792. The API uses the local PostgreSQL 18 database `web_bookmarks` and listens only on loopback. The Tampermonkey script uses the public hostname with the browser's Cloudflare Access session, so Tailscale is not required.
+The production app runs on the OVHcloud VPS `headlonglabs-vps` (Ubuntu, systemd). Its own Cloudflare tunnel and Access app restrict the public hostname to your sign-in, and Tailscale Serve provides private access on port 8792. No public ports are open. See [`deploy/linux/README.md`](deploy/linux/README.md) for the rebuild runbook and home backups. The API uses a local SQLite database and listens only on loopback. The Tampermonkey script uses the public hostname with the browser's Cloudflare Access session, so Tailscale is not required.
 
 The Azure App Service (`webbookmarksapi`), its plan, and the Static Web App were deleted on 2026-10-18, along with the Azure deploy workflow. The original bookmark rows are still in the shared Azure SQL database.
+
+### SQLite database
+
+Set `DatabaseProvider=Sqlite` and `ConnectionStrings__WebBookmarksSqlite=Data Source=<absolute path>`. `PostgreSQL` and `SqlServer` remain supported providers for rollback and local development.
+
+- The API opens the file with `Mode=ReadWrite`, so it never creates a database. Startup fails unless the file exists, uses WAL and has the `webbookmarkitems` table. Every connection sets `busy_timeout=5000` and `synchronous=FULL`.
+- `/healthz` reads the bookmarks table and returns 503 if the file or table is unusable.
+- `ReadOnly=true` returns 503 for every write request on every route while reads and `/healthz` keep working. Use it while moving data.
+- Create a database only with the migration tool: `dotnet deploy/migration-tool/WebBookmarks.Migration.dll provision-sqlite <db> deploy/sqlite/001_initial.sql`. The tool also exports, imports, compares and checks SQLite and PostgreSQL copies. Row hashes use model types, and copies keep the highest Id ever issued, so deleted Ids are never reused. Run the tool without arguments for its commands.
+- Back up a live database with `VACUUM INTO` (`snapshot-sqlite` where there is no `sqlite3` CLI), never by copying the file. Verify a copy with `check-sqlite`. Copies are not in WAL mode, so run `enable-wal` (or `deploy/linux/bootstrap.sh restore-db`) before starting the app on a restored copy.
+- `node deploy/Test-WebBookmarksRelease.mjs --release <published dir>` checks a published release end to end against temporary databases (Node 22.13+). CI runs it on Linux.
 
 ## Infrastructure (retired Azure hosting)
 
@@ -165,7 +176,7 @@ This provisions: App Service Plan, App Service (with managed identity), Static W
 | Component        | URL                                                |
 | ---------------- | -------------------------------------------------- |
 | Web App          | https://web-bookmarks.headlonglabs.com/              |
-| Private app      | https://jimbrownhome1.tail8ad282.ts.net:8792       |
+| Private app      | https://headlonglabs-vps.tail8ad282.ts.net:8792    |
 | Tampermonkey API | https://web-bookmarks.headlonglabs.com/api/bookmarks |
 
 ## Browser Setup: Allow Pop-ups

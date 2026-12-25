@@ -1,0 +1,12 @@
+tunnel: @TUNNEL_ID@
+credentials-file: /etc/cloudflared/@TUNNEL_ID@.json
+ingress:
+  - hostname: @HOSTNAME@
+    service: http://127.0.0.1:8792
+    originRequest:
+      access:
+        required: true
+        teamName: @TEAM@
+        audTag:
+          - @AUD@
+  - service: http_status:404

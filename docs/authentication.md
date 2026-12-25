@@ -4,7 +4,7 @@ Production access is controlled by Cloudflare Access and Tailscale. Local develo
 
 ## Production gateway
 
-Cloudflare Access restricts `https://web-bookmarks.headlonglabs.com` to Microsoft identities. Tailscale serves the app at `https://jimbrownhome1.tail8ad282.ts.net:8792`; the API binds to `127.0.0.1:8792` on the host. Both routes reach the same API, which runs with `GatewayAuth=true` and does not request an additional API key.
+Cloudflare Access restricts `https://web-bookmarks.headlonglabs.com` to Microsoft identities. Tailscale serves the app at `https://headlonglabs-vps.tail8ad282.ts.net:8792`; the API binds to `127.0.0.1:8792` on the VPS, and the VPS tunnel only forwards requests that carry a valid Access token. Both routes reach the same API, which runs with `GatewayAuth=true` and does not request an additional API key.
 
 The React app uses same-origin `/api` requests. Tampermonkey uses `https://web-bookmarks.headlonglabs.com/api/bookmarks` with the browser's Cloudflare Access session cookies. The userscript requires no API key or Tailscale connection.
 

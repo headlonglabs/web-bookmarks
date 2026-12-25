@@ -6,14 +6,15 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+    c.SwaggerDoc("v1", new Microsoft.OpenApi.OpenApiInfo
     {
         Title = "WebBookmarks API",
         Version = "v1"
     });
 });
 
-builder.Services.AddDbContext<WebBookmarksContext>(options =>
+builder.Services.AddSingleton<SqlitePragmaInterceptor>();
+builder.Services.AddDbContext<WebBookmarksContext>((services, options) =>
 {
     var connectionString = builder.Configuration.GetConnectionString("WebBookmarksDatabase");
     var provider = builder.Configuration["DatabaseProvider"] ?? "SqlServer";
@@ -21,6 +22,9 @@ builder.Services.AddDbContext<WebBookmarksContext>(options =>
         options.UseNpgsql(connectionString, postgres => postgres.EnableRetryOnFailure());
     else if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
         options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure());
+    else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+        options.UseSqlite(SqliteDatabase.BuildConnectionString(builder.Configuration.GetConnectionString("WebBookmarksSqlite")))
+            .AddInterceptors(services.GetRequiredService<SqlitePragmaInterceptor>());
     else
         throw new InvalidOperationException($"Unsupported database provider: {provider}.");
 });
@@ -44,6 +48,13 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+if (app.Configuration["DatabaseProvider"] is { } configuredProvider &&
+    configuredProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+{
+    using var scope = app.Services.CreateScope();
+    await SqliteDatabase.VerifyAsync(scope.ServiceProvider.GetRequiredService<WebBookmarksContext>());
+}
 
 app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
 {
@@ -69,6 +80,7 @@ app.UseCors();
 // App Service setting). When unset, the API stays open (convenient for local dev).
 var apiKey = app.Configuration["ApiKey"];
 var gatewayAuth = app.Configuration.GetValue<bool>("GatewayAuth");
+var readOnly = app.Configuration.GetValue<bool>("ReadOnly");
 
 // Fail fast in non-development environments unless an upstream gateway protects
 // every route or an API key is configured.
@@ -78,6 +90,20 @@ if (!app.Environment.IsDevelopment() && !gatewayAuth && string.IsNullOrEmpty(api
         "ApiKey is not configured. Set the 'ApiKey' application setting " +
         "(App Service setting / Key Vault reference) before deploying to a non-development environment.");
 }
+
+app.Use(async (context, next) =>
+{
+    // ReadOnly fences every ingress (LAN proxy, Tailscale Serve, Cloudflare, loopback)
+    // during data moves, independent of GatewayAuth.
+    var method = context.Request.Method;
+    if (readOnly && !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method))
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        await context.Response.WriteAsJsonAsync(new { error = "Bookmarks are temporarily read-only." });
+        return;
+    }
+    await next();
+});
 
 app.Use(async (context, next) =>
 {
@@ -105,23 +131,19 @@ app.Use(async (context, next) =>
 });
 
 app.MapGet("/api/auth-mode", () => Results.Ok(new { gateway = gatewayAuth }))
-    .WithName("GetAuthMode")
-    .WithOpenApi();
+    .WithName("GetAuthMode");
 
 // ── Health probe ────────────────────────────────────────────────────
 // Liveness/readiness for App Service healthCheckPath and CI smoke tests.
-// Verifies the process is up AND can reach the database; returns 503 if not,
-// so a deploy that can't talk to SQL is reported unhealthy instead of 500ing
+// Verifies the process is up AND can read the bookmarks table; returns 503 if not,
+// so a missing database file or table is reported unhealthy instead of 500ing
 // on the first real request.
 app.MapGet("/healthz", async (WebBookmarksContext db, CancellationToken ct) =>
 {
     try
     {
-        var canConnect = await db.Database.CanConnectAsync(ct);
-        return canConnect
-            ? Results.Ok(new { status = "healthy" })
-            : Results.Json(new { status = "unhealthy", reason = "database unreachable" },
-                statusCode: StatusCodes.Status503ServiceUnavailable);
+        await db.WebBookmarkItems.AsNoTracking().Select(b => b.Id).Take(1).ToListAsync(ct);
+        return Results.Ok(new { status = "healthy" });
     }
     catch (Exception ex)
     {
@@ -129,8 +151,7 @@ app.MapGet("/healthz", async (WebBookmarksContext db, CancellationToken ct) =>
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 })
-    .WithName("HealthCheck")
-    .WithOpenApi();
+    .WithName("HealthCheck");
 
 // ── Bookmark Endpoints ──────────────────────────────────────────────
 
@@ -154,15 +175,13 @@ app.MapGet("/api/bookmarks", async (bool? includeHidden, string? profile, WebBoo
         .ThenBy(b => b.SortOrder)
         .ToListAsync(ct);
 })
-    .WithName("GetBookmarks")
-    .WithOpenApi();
+    .WithName("GetBookmarks");
 
 app.MapGet("/api/bookmarks/{id:int}", async (int id, WebBookmarksContext db, CancellationToken ct) =>
     await db.WebBookmarkItems.FindAsync(new object?[] { id }, ct) is { } item
         ? Results.Ok(item)
         : Results.NotFound())
-    .WithName("GetBookmark")
-    .WithOpenApi();
+    .WithName("GetBookmark");
 
 app.MapPost("/api/bookmarks", async (WebBookmarksItem item, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -171,8 +190,7 @@ app.MapPost("/api/bookmarks", async (WebBookmarksItem item, WebBookmarksContext 
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/bookmarks/{item.Id}", item);
 })
-    .WithName("CreateBookmark")
-    .WithOpenApi();
+    .WithName("CreateBookmark");
 
 app.MapPut("/api/bookmarks/{id:int}", async (int id, WebBookmarksItem input, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -204,8 +222,7 @@ app.MapPut("/api/bookmarks/{id:int}", async (int id, WebBookmarksItem input, Web
     }
     return Results.NoContent();
 })
-    .WithName("UpdateBookmark")
-    .WithOpenApi();
+    .WithName("UpdateBookmark");
 
 app.MapDelete("/api/bookmarks/{id:int}", async (int id, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -216,8 +233,7 @@ app.MapDelete("/api/bookmarks/{id:int}", async (int id, WebBookmarksContext db, 
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 })
-    .WithName("DeleteBookmark")
-    .WithOpenApi();
+    .WithName("DeleteBookmark");
 
 app.MapGet("/api/bookmarks/check-alias", async (string alias, int? excludeId, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -231,8 +247,7 @@ app.MapGet("/api/bookmarks/check-alias", async (string alias, int? excludeId, We
     var matches = await query.Select(b => new { b.Id, b.Name, b.Shortcut }).ToListAsync(ct);
     return Results.Ok(new { isDuplicate = matches.Count > 0, matches });
 })
-    .WithName("CheckAlias")
-    .WithOpenApi();
+    .WithName("CheckAlias");
 
 app.MapGet("/api/bookmarks/groups", async (string? profile, bool? exact, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -247,8 +262,7 @@ app.MapGet("/api/bookmarks/groups", async (string? profile, bool? exact, WebBook
         .OrderBy(g => g)
         .ToListAsync(ct);
 })
-    .WithName("GetGroups")
-    .WithOpenApi();
+    .WithName("GetGroups");
 
 app.MapPost("/api/bookmarks/reorder", async (List<ReorderEntry> entries, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -263,8 +277,7 @@ app.MapPost("/api/bookmarks/reorder", async (List<ReorderEntry> entries, WebBook
     await db.SaveChangesAsync(ct);
     return Results.NoContent();
 })
-    .WithName("ReorderBookmarks")
-    .WithOpenApi();
+    .WithName("ReorderBookmarks");
 
 app.MapGet("/api/bookmarks/profiles", async (WebBookmarksContext db, CancellationToken ct) =>
     await db.WebBookmarkItems
@@ -272,8 +285,7 @@ app.MapGet("/api/bookmarks/profiles", async (WebBookmarksContext db, Cancellatio
         .Distinct()
         .OrderBy(p => p)
         .ToListAsync(ct))
-    .WithName("GetProfiles")
-    .WithOpenApi();
+    .WithName("GetProfiles");
 
 app.MapPost("/api/bookmarks/bulk", async (List<WebBookmarksItem> items, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -285,8 +297,7 @@ app.MapPost("/api/bookmarks/bulk", async (List<WebBookmarksItem> items, WebBookm
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { imported = items.Count });
 })
-    .WithName("BulkCreateBookmarks")
-    .WithOpenApi();
+    .WithName("BulkCreateBookmarks");
 
 app.MapPut("/api/bookmarks/bulk", async (BulkUpdateRequest request, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -319,8 +330,7 @@ app.MapPut("/api/bookmarks/bulk", async (BulkUpdateRequest request, WebBookmarks
     }
     return Results.Ok(new { updated = items.Count });
 })
-    .WithName("BulkUpdateBookmarks")
-    .WithOpenApi();
+    .WithName("BulkUpdateBookmarks");
 
 app.MapPatch("/api/bookmarks/{id:int}/favorite", async (int id, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -342,8 +352,7 @@ app.MapPatch("/api/bookmarks/{id:int}/favorite", async (int id, WebBookmarksCont
     if (isFavorite is null) return Results.NotFound();
     return Results.Ok(new { id, isFavorite = isFavorite.Value });
 })
-    .WithName("ToggleFavorite")
-    .WithOpenApi();
+    .WithName("ToggleFavorite");
 
 app.MapPost("/api/bookmarks/bulk-delete", async (List<int> ids, WebBookmarksContext db, CancellationToken ct) =>
 {
@@ -355,8 +364,7 @@ app.MapPost("/api/bookmarks/bulk-delete", async (List<int> ids, WebBookmarksCont
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { deleted = items.Count });
 })
-    .WithName("BulkDeleteBookmarks")
-    .WithOpenApi();
+    .WithName("BulkDeleteBookmarks");
 
 app.MapFallbackToFile("index.html");
 

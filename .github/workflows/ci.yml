@@ -44,7 +44,26 @@ jobs:
             - name: Setup .NET
               uses: actions/setup-dotnet@v5
               with:
-                  dotnet-version: '9.0.x'
+                  dotnet-version: '10.0.x'
 
             - name: Build API
               run: dotnet build src/WebBookmarks.Api/WebBookmarks.Api.csproj -c Release
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v5
+              with:
+                  node-version: '24'
+                  cache: npm
+                  cache-dependency-path: src/WebBookmarks.Client/package-lock.json
+
+            # Mirrors deploy/Build-WebBookmarksRelease.ps1 so the SQLite smoke test runs against a published Linux artifact.
+            - name: Publish release
+              run: |
+                  dotnet publish src/WebBookmarks.Api/WebBookmarks.Api.csproj -c Release -o out --nologo
+                  dotnet publish migration-tool/WebBookmarks.Migration.csproj -c Release -o out/deploy/migration-tool --nologo
+                  cp -r deploy/sqlite out/deploy/sqlite
+                  (cd src/WebBookmarks.Client && npm ci --no-audit --no-fund && npm run build)
+                  mkdir -p out/wwwroot && cp -r src/WebBookmarks.Client/dist/. out/wwwroot/
+
+            - name: SQLite release smoke test
+              run: node deploy/Test-WebBookmarksRelease.mjs --release out
