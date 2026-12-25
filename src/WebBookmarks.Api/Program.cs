@@ -13,23 +13,14 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+var provider = builder.Configuration["DatabaseProvider"] ?? "Sqlite";
+if (!provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException($"Unsupported database provider: {provider}. Only Sqlite is supported.");
+
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();
 builder.Services.AddDbContext<WebBookmarksContext>((services, options) =>
-{
-    var connectionString = builder.Configuration.GetConnectionString("WebBookmarksDatabase");
-    var provider = builder.Configuration["DatabaseProvider"] ?? "SqlServer";
-    if (provider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
-        options.UseNpgsql(connectionString, postgres => postgres.EnableRetryOnFailure());
-    else if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
-        options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure());
-    else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
-        options.UseSqlite(SqliteDatabase.BuildConnectionString(builder.Configuration.GetConnectionString("WebBookmarksSqlite")))
-            .AddInterceptors(services.GetRequiredService<SqlitePragmaInterceptor>());
-    else
-        throw new InvalidOperationException($"Unsupported database provider: {provider}.");
-});
-
-builder.Services.AddHostedService<StopFileShutdownService>();
+    options.UseSqlite(SqliteDatabase.BuildConnectionString(builder.Configuration.GetConnectionString("WebBookmarksSqlite")))
+        .AddInterceptors(services.GetRequiredService<SqlitePragmaInterceptor>()));
 
 // CORS. Allowed origins come from configuration ("Cors:AllowedOrigins"), so
 // production owns its origin list via an App Service setting / IaC instead of
@@ -49,10 +40,8 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-if (app.Configuration["DatabaseProvider"] is { } configuredProvider &&
-    configuredProvider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+using (var scope = app.Services.CreateScope())
 {
-    using var scope = app.Services.CreateScope();
     await SqliteDatabase.VerifyAsync(scope.ServiceProvider.GetRequiredService<WebBookmarksContext>());
 }
 
@@ -446,31 +435,3 @@ static Dictionary<string, string[]> TooMany(string field) =>
 
 record ReorderEntry(int Id, int SortOrder);
 record BulkUpdateRequest(List<int> Ids, string? Profile, string? BookmarkGroup, string? Shortcut, bool? IsVisible, bool? ClearShortcut, bool? IsFavorite);
-
-
-sealed class StopFileShutdownService : BackgroundService
-{
-    private readonly IHostApplicationLifetime _lifetime;
-    private readonly ILogger<StopFileShutdownService> _logger;
-
-    public StopFileShutdownService(IHostApplicationLifetime lifetime, ILogger<StopFileShutdownService> logger)
-    {
-        _lifetime = lifetime;
-        _logger = logger;
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var stopFile = Environment.GetEnvironmentVariable("SOLUTIONDEPLOY_STOP_FILE");
-        if (string.IsNullOrWhiteSpace(stopFile)) return;
-
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            if (!File.Exists(stopFile)) continue;
-            _logger.LogInformation("SolutionDeploy stop file detected; stopping the host.");
-            _lifetime.StopApplication();
-            return;
-        }
-    }
-}

@@ -14,27 +14,12 @@ public class WebBookmarksContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var item = modelBuilder.Entity<WebBookmarksItem>();
-        var sqlServer = Database.ProviderName == "Microsoft.EntityFrameworkCore.SqlServer";
-        if (sqlServer)
-        {
-            item.ToTable("webbookmarkitems", "wb");
-            item.Property(b => b.Profile).HasMaxLength(100);
-            item.Property(b => b.BookmarkGroup).HasMaxLength(200);
-        }
-        else if (Database.IsSqlite())
-        {
-            item.ToTable("webbookmarkitems");
-        }
-        else
-        {
-            modelBuilder.HasDefaultSchema("public");
-            item.ToTable("webbookmarkitems");
-        }
+        item.ToTable("webbookmarkitems");
 
         // Indexes matching the common query shapes: list/groups filter by
         // Profile (+ IsVisible) and order by BookmarkGroup then SortOrder.
-        // NOTE: declared on the EF model — apply to the live DB via a migration
-        // or deploy/postgresql/001_initial.sql.
+        // NOTE: declared on the EF model — the database gets them from
+        // deploy/sqlite/001_initial.sql.
         item.HasIndex(b => b.Profile);
         item.HasIndex(b => new { b.BookmarkGroup, b.SortOrder });
     }

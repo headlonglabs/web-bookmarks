@@ -59,7 +59,9 @@ the matching script.
 src/
 ├── WebBookmarks.Api/        # .NET 10 Minimal API
 └── WebBookmarks.Client/     # React + Vite (TypeScript)
-infra/                        # Bicep infrastructure-as-code
+deploy/                       # Release build, SQLite schema and release smoke test
+migration-tool/               # SQLite provisioning, checks and copies
+infra/                        # Bicep for the retired Azure hosting
 .github/workflows/            # GitHub Actions CI/CD
 azure.yaml                    # Azure Developer CLI manifest
 ```
@@ -82,24 +84,24 @@ Initial dialog-container focus has no outline. In None startup mode, iPhone and 
 
 - .NET 10 SDK (pinned in `global.json`)
 - Node.js 20+
-- Azure CLI (for Azure SQL local development)
 
 ### API
 
-```bash
-# Set your local dev connection string via User Secrets
-cd src/WebBookmarks.Api
-dotnet user-secrets set "ConnectionStrings:WebBookmarksDatabase" "Server=tcp:YOUR_SERVER.database.windows.net,1433;Database=webportfolio;Authentication=Active Directory Default;"
+```powershell
+# Once: create a local SQLite database and point User Secrets at it
+$db = "$env:LOCALAPPDATA\web-bookmarks\dev.db"
+dotnet run --project migration-tool -- provision-sqlite $db deploy/sqlite/001_initial.sql
+dotnet user-secrets set "ConnectionStrings:WebBookmarksSqlite" "Data Source=$db" --project src/WebBookmarks.Api
 
-dotnet run
+dotnet run --project src/WebBookmarks.Api
 # → http://localhost:5288  (Swagger at /swagger)
 ```
 
 ## Authentication
 
-Production traffic enters through Microsoft-only Cloudflare Access or the Tailscale private service. In gateway mode, the API does not ask for an extra key. Local development and the retained Azure rollback continue to support the optional `ApiKey` middleware described in [`docs/authentication.md`](docs/authentication.md).
+Production traffic enters through Microsoft-only Cloudflare Access or the Tailscale private service. In gateway mode, the API does not ask for an extra key. Local development continues to support the optional `ApiKey` middleware described in [`docs/authentication.md`](docs/authentication.md).
 
-Local development and the retained Azure rollback can use `ApiKey` from User Secrets or an Azure App Service setting. Production sets `GatewayAuth=true`; Cloudflare Access and Tailscale control entry, so the browser and Tampermonkey script do not prompt for a second key.
+Local development can use `ApiKey` from User Secrets. Production sets `GatewayAuth=true`; Cloudflare Access and Tailscale control entry, so the browser and Tampermonkey script do not prompt for a second key.
 
 > 📖 See [`docs/authentication.md`](docs/authentication.md) for the legacy API-key mode and production gateway setup.
 
@@ -146,20 +148,22 @@ The production app runs on the OVHcloud VPS `headlonglabs-vps` (Ubuntu, systemd)
 
 The Azure App Service (`webbookmarksapi`), its plan, and the Static Web App were deleted on 2026-10-18, along with the Azure deploy workflow. The original bookmark rows are still in the shared Azure SQL database.
 
+The PostgreSQL database was retired on 12/24/2026 and its final dump is archived on jimbrownhome.
+
 ### SQLite database
 
-Set `DatabaseProvider=Sqlite` and `ConnectionStrings__WebBookmarksSqlite=Data Source=<absolute path>`. `PostgreSQL` and `SqlServer` remain supported providers for rollback and local development.
+Set `ConnectionStrings__WebBookmarksSqlite=Data Source=<absolute path>`. SQLite is the only provider: `DatabaseProvider` can be `Sqlite` or unset, and any other value stops startup.
 
 - The API opens the file with `Mode=ReadWrite`, so it never creates a database. Startup fails unless the file exists, uses WAL and has the `webbookmarkitems` table. Every connection sets `busy_timeout=5000` and `synchronous=FULL`.
 - `/healthz` reads the bookmarks table and returns 503 if the file or table is unusable.
 - `ReadOnly=true` returns 503 for every write request on every route while reads and `/healthz` keep working. Use it while moving data.
-- Create a database only with the migration tool: `dotnet deploy/migration-tool/WebBookmarks.Migration.dll provision-sqlite <db> deploy/sqlite/001_initial.sql`. The tool also exports, imports, compares and checks SQLite and PostgreSQL copies. Row hashes use model types, and copies keep the highest Id ever issued, so deleted Ids are never reused. Run the tool without arguments for its commands.
+- Create a database only with the migration tool: `dotnet deploy/migration-tool/WebBookmarks.Migration.dll provision-sqlite <db> deploy/sqlite/001_initial.sql`. The tool also exports, imports, compares and checks SQLite copies, and it still verifies and imports snapshot files exported from Azure SQL or PostgreSQL. Row hashes use model types, and copies keep the highest Id ever issued, so deleted Ids are never reused. Run the tool without arguments for its commands.
 - Back up a live database with `VACUUM INTO` (`snapshot-sqlite` where there is no `sqlite3` CLI), never by copying the file. Verify a copy with `check-sqlite`. Copies are not in WAL mode, so run `enable-wal` (or the solution-deploy `vps/linux/bootstrap.sh restore-db` step) before starting the app on a restored copy.
 - `node deploy/Test-WebBookmarksRelease.mjs --release <published dir>` checks a published release end to end against temporary databases (Node 22.13+). CI runs it on Linux.
 
 ## Infrastructure (retired Azure hosting)
 
-`infra/main.bicep` recreates the old Azure hosting from scratch if it is ever needed:
+`infra/main.bicep` and `azure.yaml` describe the old Azure hosting and are kept for reference. The current API cannot run on it, because SQL Server support was removed. The old deployment command was:
 
 ```bash
 az deployment group create \

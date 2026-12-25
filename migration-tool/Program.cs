@@ -2,19 +2,12 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
-using Npgsql;
-using NpgsqlTypes;
 
 const string Usage = """
     Usage:
-      export <snapshot.json>                       Azure SQL source -> snapshot
-      export-postgres <snapshot.json>              PostgreSQL (WEBBOOKMARKS_MIGRATOR_CONNECTION) -> snapshot
       export-sqlite <database.db> <snapshot.json>  SQLite -> snapshot
       verify <snapshot.json>
-      import <snapshot.json>                       snapshot -> empty PostgreSQL table
-      compare <snapshot.json>                      PostgreSQL rows vs snapshot
       provision-sqlite <database.db> <schema.sql>  create a new WAL database from the schema
       import-sqlite <snapshot.json> <database.db>  snapshot -> empty provisioned SQLite table
       compare-sqlite <snapshot.json> <database.db> SQLite rows vs snapshot
@@ -26,7 +19,7 @@ const string Usage = """
 string Arg(int index) => args.Length > index ? Path.GetFullPath(args[index]) : throw new ArgumentException(Usage);
 int expectedArgs = args.FirstOrDefault() switch
 {
-    "export" or "export-postgres" or "verify" or "import" or "compare" or "check-sqlite" or "enable-wal" => 2,
+    "verify" or "check-sqlite" or "enable-wal" => 2,
     "export-sqlite" or "provision-sqlite" or "import-sqlite" or "compare-sqlite" or "snapshot-sqlite" => 3,
     _ => -1
 };
@@ -34,118 +27,14 @@ if (args.Length != expectedArgs) throw new ArgumentException(Usage);
 
 switch (args[0])
 {
-    case "export": await ExportAsync(Arg(1)); break;
-    case "export-postgres": await ExportPostgresAsync(Arg(1)); break;
     case "export-sqlite": await ExportSqliteAsync(Arg(1), Arg(2)); break;
     case "verify": await VerifyAsync(Arg(1)); break;
-    case "import": await ImportAsync(Arg(1)); break;
-    case "compare": await CompareAsync(Arg(1)); break;
     case "provision-sqlite": await ProvisionSqliteAsync(Arg(1), Arg(2)); break;
     case "import-sqlite": await ImportSqliteAsync(Arg(1), Arg(2)); break;
     case "compare-sqlite": await CompareSqliteAsync(Arg(1), Arg(2)); break;
     case "check-sqlite": await CheckSqliteAsync(Arg(1)); break;
     case "snapshot-sqlite": await SnapshotSqliteAsync(Arg(1), Arg(2)); break;
     case "enable-wal": await EnableWalAsync(Arg(1)); break;
-}
-
-static async Task ExportAsync(string outputPath)
-{
-    var connectionString = "Server=tcp:sqlgkhw25ijhyzzy.database.windows.net,1433;Database=webportfolio;Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;Connect Timeout=30;";
-    await using var connection = new SqlConnection(connectionString);
-    await connection.OpenAsync();
-
-    var tables = new List<(string Schema, string Name)>();
-    await using (var command = connection.CreateCommand())
-    {
-        command.CommandText = """
-            SELECT s.name, t.name
-            FROM sys.tables AS t
-            JOIN sys.schemas AS s ON s.schema_id=t.schema_id
-            WHERE t.name=N'webbookmarkitems' AND s.name IN(N'wb',N'dbo')
-            ORDER BY CASE WHEN s.name=N'wb' THEN 0 ELSE 1 END;
-            """;
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync()) tables.Add((reader.GetString(0), reader.GetString(1)));
-    }
-    if (tables.Count != 1)
-        throw new InvalidOperationException($"Expected exactly one WebBookmarks table in wb/dbo; found {tables.Count}.");
-    var table = tables[0];
-
-    var columns = new List<ColumnInfo>();
-    await using (var command = connection.CreateCommand())
-    {
-        command.CommandText = """
-            SELECT c.name, TYPE_NAME(c.user_type_id), c.max_length, c.is_nullable, c.is_identity, dc.definition
-            FROM sys.columns AS c
-            JOIN sys.tables AS t ON c.object_id=t.object_id
-            JOIN sys.schemas AS s ON t.schema_id=s.schema_id
-            LEFT JOIN sys.default_constraints AS dc ON dc.parent_object_id=c.object_id AND dc.parent_column_id=c.column_id
-            WHERE s.name=@schema AND t.name=@table
-            ORDER BY c.column_id;
-            """;
-        command.Parameters.AddWithValue("schema", table.Schema);
-        command.Parameters.AddWithValue("table", table.Name);
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            columns.Add(new ColumnInfo(reader.GetString(0), reader.GetString(1), reader.GetInt16(2),
-                reader.GetBoolean(3), reader.GetBoolean(4), reader.IsDBNull(5) ? null : reader.GetString(5)));
-        }
-    }
-    ValidateColumns(columns);
-
-    var quotedColumns = string.Join(", ", columns.Select(column => QuoteSqlServer(column.Name)));
-    var rows = new List<object?[]>();
-    await using (var command = connection.CreateCommand())
-    {
-        command.CommandText = $"SELECT {quotedColumns} FROM {QuoteSqlServer(table.Schema)}.{QuoteSqlServer(table.Name)} ORDER BY [Id];";
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync()) rows.Add(ReadCanonicalRow(reader, columns));
-    }
-    long highWater;
-    await using (var command = connection.CreateCommand())
-    {
-        command.CommandText = """
-            SELECT CONVERT(bigint, ic.last_value)
-            FROM sys.identity_columns AS ic
-            JOIN sys.tables AS t ON ic.object_id=t.object_id
-            JOIN sys.schemas AS s ON t.schema_id=s.schema_id
-            WHERE s.name=@schema AND t.name=@table AND ic.name=N'Id';
-            """;
-        command.Parameters.AddWithValue("schema", table.Schema);
-        command.Parameters.AddWithValue("table", table.Name);
-        var value = await command.ExecuteScalarAsync();
-        highWater = value is null or DBNull ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture);
-    }
-    await WriteSnapshotAsync(outputPath, "sqlgkhw25ijhyzzy.database.windows.net", "webportfolio", table.Schema, columns, rows, highWater);
-}
-
-static async Task ExportPostgresAsync(string outputPath)
-{
-    var columns = CanonicalColumns();
-    await using var connection = new NpgsqlConnection(GetTargetConnectionString());
-    await connection.OpenAsync();
-    // One repeatable-read snapshot so rows and the identity high-water mark agree.
-    await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
-    await using (var check = new NpgsqlCommand("""
-        SELECT column_name FROM information_schema.columns
-        WHERE table_schema='public' AND table_name='webbookmarkitems' ORDER BY ordinal_position;
-        """, connection, transaction))
-    {
-        var names = new List<string>();
-        await using var reader = await check.ExecuteReaderAsync();
-        while (await reader.ReadAsync()) names.Add(reader.GetString(0));
-        ValidateColumnNames(names);
-    }
-    var rows = new List<object?[]>();
-    var list = string.Join(", ", columns.Select(column => QuotePostgres(column.Name)));
-    await using (var command = new NpgsqlCommand($"SELECT {list} FROM public.webbookmarkitems ORDER BY \"Id\";", connection, transaction))
-    await using (var reader = await command.ExecuteReaderAsync())
-        while (await reader.ReadAsync()) rows.Add(ReadCanonicalRow(reader, columns));
-    var highWater = await GetPostgresHighWaterAsync(connection, transaction);
-    await transaction.CommitAsync();
-    var builder = new NpgsqlConnectionStringBuilder(connection.ConnectionString);
-    await WriteSnapshotAsync(outputPath, builder.Host ?? "", builder.Database ?? "", "public", columns, rows, highWater);
 }
 
 static async Task ExportSqliteAsync(string databasePath, string outputPath)
@@ -156,7 +45,7 @@ static async Task ExportSqliteAsync(string databasePath, string outputPath)
     await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
     await ValidateSqliteColumnsAsync(connection, transaction);
     var rows = new List<object?[]>();
-    var list = string.Join(", ", columns.Select(column => QuotePostgres(column.Name)));
+    var list = string.Join(", ", columns.Select(column => QuoteIdentifier(column.Name)));
     await using (var command = connection.CreateCommand())
     {
         command.Transaction = transaction;
@@ -174,59 +63,6 @@ static async Task VerifyAsync(string path)
     var snapshot = await LoadSnapshotAsync(path);
     Console.WriteLine(JsonSerializer.Serialize(new { status = "Verified", rows = snapshot.Rows.Length,
         snapshot.IdHighWater, snapshotSha256 = snapshot.SnapshotSha256 }));
-}
-
-static async Task ImportAsync(string path)
-{
-    var snapshot = await LoadSnapshotAsync(path);
-    var connectionString = GetTargetConnectionString();
-    await using var connection = new NpgsqlConnection(connectionString);
-    await connection.OpenAsync();
-    await using var transaction = await connection.BeginTransactionAsync();
-    var existing = await CountRowsAsync(connection, transaction);
-    if (existing != 0) throw new InvalidOperationException("The target table is not empty; refusing to import into existing data.");
-
-    var names = string.Join(", ", snapshot.Columns.Select(column => QuotePostgres(column.Name)));
-    var placeholders = string.Join(", ", snapshot.Columns.Select((_, index) => $"${index + 1}"));
-    await using var command = new NpgsqlCommand($"INSERT INTO public.webbookmarkitems ({names}) VALUES ({placeholders});", connection, transaction);
-    foreach (var column in snapshot.Columns)
-        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = GetNpgsqlType(column.SqlType), Value = DBNull.Value });
-
-    foreach (var row in snapshot.Rows)
-    {
-        for (var index = 0; index < row.Length; index++)
-            command.Parameters[index].Value = FromJson(row[index], snapshot.Columns[index].SqlType) ?? DBNull.Value;
-        await command.ExecuteNonQueryAsync();
-    }
-    // Never move the identity below an Id the source already issued (deleted rows included).
-    await using (var sequence = new NpgsqlCommand("""
-        SELECT setval(pg_get_serial_sequence('public.webbookmarkitems','Id'),
-                      GREATEST(COALESCE(MAX("Id"), 0), $1, 1),
-                      GREATEST(COALESCE(MAX("Id"), 0), $1) > 0)
-        FROM public.webbookmarkitems;
-        """, connection, transaction))
-    {
-        sequence.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Bigint, Value = snapshot.IdHighWater ?? 0 });
-        await sequence.ExecuteScalarAsync();
-    }
-    await transaction.CommitAsync();
-    Console.WriteLine(JsonSerializer.Serialize(new { status = "Imported", rows = snapshot.Rows.Length, snapshot.IdHighWater, snapshot.SnapshotSha256 }));
-}
-
-static async Task CompareAsync(string path)
-{
-    var snapshot = await LoadSnapshotAsync(path);
-    await using var connection = new NpgsqlConnection(GetTargetConnectionString());
-    await connection.OpenAsync();
-    await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
-    var columns = string.Join(", ", snapshot.Columns.Select(column => QuotePostgres(column.Name)));
-    var hashes = new List<string>();
-    await using (var command = new NpgsqlCommand($"SELECT {columns} FROM public.webbookmarkitems ORDER BY \"Id\";", connection, transaction))
-    await using (var reader = await command.ExecuteReaderAsync())
-        while (await reader.ReadAsync()) hashes.Add(HashJson(ReadCanonicalRow(reader, snapshot.Columns)));
-    var highWater = await GetPostgresHighWaterAsync(connection, transaction);
-    await transaction.CommitAsync();
-    ReportComparison(snapshot, hashes, highWater);
 }
 
 static async Task ProvisionSqliteAsync(string databasePath, string schemaPath)
@@ -270,7 +106,7 @@ static async Task ImportSqliteAsync(string path, string databasePath)
             if ((long)(await count.ExecuteScalarAsync())! != 0)
                 throw new InvalidOperationException("The target SQLite table is not empty; refusing to import into existing data.");
         }
-        var names = string.Join(", ", snapshot.Columns.Select(column => QuotePostgres(column.Name)));
+        var names = string.Join(", ", snapshot.Columns.Select(column => QuoteIdentifier(column.Name)));
         var placeholders = string.Join(", ", snapshot.Columns.Select((_, index) => $"$p{index}"));
         await using (var insert = connection.CreateCommand())
         {
@@ -318,7 +154,7 @@ static async Task CompareSqliteAsync(string path, string databasePath)
         await using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
-            command.CommandText = $"SELECT {string.Join(", ", snapshot.Columns.Select(column => QuotePostgres(column.Name)))} FROM webbookmarkitems ORDER BY \"Id\";";
+            command.CommandText = $"SELECT {string.Join(", ", snapshot.Columns.Select(column => QuoteIdentifier(column.Name)))} FROM webbookmarkitems ORDER BY \"Id\";";
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync()) hashes.Add(HashJson(ReadCanonicalRow(reader, snapshot.Columns)));
         }
@@ -435,25 +271,7 @@ static async Task<LoadedSnapshot> LoadSnapshotAsync(string path)
     return new LoadedSnapshot(columns, rows, rowHashes, expected, highWater);
 }
 
-static async Task<long> CountRowsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction)
-{
-    await using var command = new NpgsqlCommand("SELECT COUNT(*) FROM public.webbookmarkitems;", connection, transaction);
-    return (long)(await command.ExecuteScalarAsync())!;
-}
-
-// Highest Id the identity has ever issued, so a copy never reissues a deleted bookmark's Id.
-static async Task<long> GetPostgresHighWaterAsync(NpgsqlConnection connection, NpgsqlTransaction transaction)
-{
-    string sequenceName;
-    await using (var name = new NpgsqlCommand("SELECT pg_get_serial_sequence('public.webbookmarkitems','Id');", connection, transaction))
-        sequenceName = (string?)await name.ExecuteScalarAsync() ?? throw new InvalidOperationException("webbookmarkitems.Id has no identity sequence.");
-    await using var command = new NpgsqlCommand($"SELECT last_value, is_called FROM {sequenceName};", connection, transaction);
-    await using var reader = await command.ExecuteReaderAsync();
-    await reader.ReadAsync();
-    var last = reader.GetInt64(0);
-    return reader.GetBoolean(1) ? last : last - 1;
-}
-
+// Highest Id ever issued, so a copy never reissues a deleted bookmark's Id.
 static async Task<long> GetSqliteHighWaterAsync(SqliteConnection connection, SqliteTransaction transaction)
 {
     await using var command = connection.CreateCommand();
@@ -489,14 +307,6 @@ static SqliteConnection OpenSqlite(string path, SqliteOpenMode mode)
     return new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false, DefaultTimeout = 30 }.ToString());
 }
 
-static string GetTargetConnectionString()
-{
-    var connectionString = Environment.GetEnvironmentVariable("WEBBOOKMARKS_MIGRATOR_CONNECTION");
-    return string.IsNullOrWhiteSpace(connectionString)
-        ? throw new InvalidOperationException("WEBBOOKMARKS_MIGRATOR_CONNECTION is not set.")
-        : connectionString;
-}
-
 static HashSet<string> AllowedColumns() => new(StringComparer.Ordinal) { "Id", "Name", "Shortcut", "Description", "URL", "URLs", "IsVisible", "BookmarkGroup", "SortOrder", "Profile", "IsFavorite" };
 
 static void ValidateColumns(IReadOnlyList<ColumnInfo> columns) => ValidateColumnNames(columns.Select(column => column.Name).ToList());
@@ -508,8 +318,8 @@ static void ValidateColumnNames(IReadOnlyList<string> names)
         throw new InvalidOperationException("Source columns differ from the WebBookmarks model allowlist.");
 }
 
-// Model types expressed as SQL Server type names, so snapshots from every engine hash identically
-// and existing Azure SQL snapshots remain valid.
+// SQL Server type names are part of the snapshot format; keep them so archived Azure SQL and
+// PostgreSQL snapshots still verify and import.
 static ColumnInfo[] CanonicalColumns() =>
 [
     new("Id", "int", 4, false, true, null),
@@ -525,7 +335,7 @@ static ColumnInfo[] CanonicalColumns() =>
     new("IsFavorite", "bit", 1, false, false, null),
 ];
 
-// Converts engine-specific values (SQLite returns 0/1 longs; PostgreSQL returns bool/int) to model types before hashing.
+// Converts SQLite values (booleans are 0/1 longs) to model types before hashing.
 static object?[] ReadCanonicalRow(System.Data.Common.DbDataReader reader, IReadOnlyList<ColumnInfo> columns)
 {
     if (reader.FieldCount != columns.Count) throw new InvalidOperationException("Column count mismatch.");
@@ -558,28 +368,9 @@ static object ToSqlite(object? value) => value switch
     _ => value
 };
 
-static string QuoteSqlServer(string value) => $"[{value.Replace("]", "]]")}]";
-static string QuotePostgres(string value) => $"\"{value.Replace("\"", "\"\"")}\"";
+static string QuoteIdentifier(string value) => $"\"{value.Replace("\"", "\"\"")}\"";
 static string HashJson(object? value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value))).ToLowerInvariant();
 static string HashText(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
-
-static NpgsqlDbType GetNpgsqlType(string sqlType) => sqlType.ToLowerInvariant() switch
-{
-    "int" => NpgsqlDbType.Integer,
-    "bigint" => NpgsqlDbType.Bigint,
-    "smallint" => NpgsqlDbType.Smallint,
-    "tinyint" => NpgsqlDbType.Smallint,
-    "bit" => NpgsqlDbType.Boolean,
-    "nvarchar" or "varchar" or "nchar" or "char" or "text" => NpgsqlDbType.Text,
-    "date" => NpgsqlDbType.Date,
-    "datetime" or "smalldatetime" or "datetime2" => NpgsqlDbType.Timestamp,
-    "datetimeoffset" => NpgsqlDbType.TimestampTz,
-    "decimal" or "numeric" or "money" or "smallmoney" => NpgsqlDbType.Numeric,
-    "float" or "real" => NpgsqlDbType.Double,
-    "uniqueidentifier" => NpgsqlDbType.Uuid,
-    "varbinary" or "binary" => NpgsqlDbType.Bytea,
-    _ => throw new InvalidOperationException($"Unsupported source type: {sqlType}.")
-};
 
 static object? FromJson(JsonElement value, string sqlType)
 {

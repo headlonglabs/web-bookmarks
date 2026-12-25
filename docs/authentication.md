@@ -1,6 +1,6 @@
 # Authentication guide
 
-Production access is controlled by Cloudflare Access and Tailscale. Local development and the retained Azure rollback can use the legacy `ApiKey` middleware.
+Production access is controlled by Cloudflare Access and Tailscale. Local development can use the legacy `ApiKey` middleware.
 
 ## Production gateway
 
@@ -8,7 +8,7 @@ Cloudflare Access restricts `https://web-bookmarks.headlonglabs.com` to Microsof
 
 The React app uses same-origin `/api` requests. Tampermonkey uses `https://web-bookmarks.headlonglabs.com/api/bookmarks` with the browser's Cloudflare Access session cookies. The userscript requires no API key or Tailscale connection.
 
-## Local development and Azure rollback
+## Local development
 
 With gateway mode disabled, the API can enforce `X-Api-Key` when `ApiKey` is configured. The middleware compares the supplied key in constant time. It exempts `OPTIONS`, `/swagger`, and `/healthz`. Without `GatewayAuth` or `ApiKey`, legacy mode has no authentication, so do not expose that configuration to an untrusted network.
 
@@ -32,9 +32,9 @@ The userscript source is in `tampermonkey/src/`. After a source change, bump `@v
 | Symptom | Likely cause | Fix |
 | ------- | ------------ | --- |
 | Public site redirects to Microsoft sign-in | Cloudflare Access is active | Sign in with an allowed Microsoft identity |
-| Private site does not load | Device is off Tailscale or port 8792 is unavailable | Connect Tailscale; check Tailscale Serve and the managed app task |
+| Private site does not load | Device is off Tailscale or port 8792 is unavailable | Connect Tailscale; check Tailscale Serve and the `web-bookmarks` systemd service |
 | Tampermonkey cannot load bookmarks | Cloudflare session expired, stale userscript, or browser policy blocks requests/cookies | Update the userscript, sign in at the public site in the same browser profile, then reopen the palette |
-| Azure rollback returns 401 | Its legacy `ApiKey` is configured and client key is stale | Update the rollback setting and legacy client key, or restore the previous setting |
+| Local API returns 401 | `ApiKey` is configured and the client key is stale | Update the `ApiKey` user secret or the saved client key |
 | Production browser reports a CORS error | The public UI is using a cross-origin API base URL | Use same-origin `/api` for the public app; Tampermonkey uses its granted public hostname |
 
 ## File reference
