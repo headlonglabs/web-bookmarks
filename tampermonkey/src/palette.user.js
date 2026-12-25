@@ -26,7 +26,7 @@ import {
 
     const APP_URL = 'https://web-bookmarks.headlonglabs.com';
     const APP_LOCAL_URL = 'http://192.168.2.14:8792';
-    const APP_PRIVATE_URL = 'https://jimbrownhome1.tail8ad282.ts.net:8792';
+    const APP_PRIVATE_URL = 'https://headlonglabs-vps.tail8ad282.ts.net:8792';
     const API_BASE = APP_URL + '/api/bookmarks';
     const OPEN_MULTIPLE_PREFERENCE_KEY = 'webBookmarks.openMultiplePreference';
     const OPEN_MULTIPLE_SYNC_MESSAGE = 'webbookmarks-open-multiple-sync';

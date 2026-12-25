@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebBookmarks Command Palette
 // @namespace    https://web-bookmarks.headlonglabs.com
-// @version      4.9.56
+// @version      4.9.57
 // @description  Press Ctrl+Alt+/ on any page to open the WebBookmarks command palette
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
@@ -125,7 +125,11 @@
   function lowerFields(e) {
     let f = lowerFieldsCache.get(e);
     if (!f) {
-      f = { label: e.label.toLowerCase(), secondary: e.secondary.toLowerCase(), alias: e.alias.toLowerCase() };
+      f = {
+        label: e.label.toLowerCase(),
+        secondary: e.secondary.toLowerCase(),
+        alias: e.alias.toLowerCase()
+      };
       lowerFieldsCache.set(e, f);
     }
     return f;
@@ -154,13 +158,19 @@
     let result;
     if (q.startsWith(">")) {
       const sub = q.slice(1).trim().toLowerCase();
-      result = allEntries.filter((e) => !e.isRecent && e.kind === "action" && matchLabelSecondary(e, sub));
+      result = allEntries.filter(
+        (e) => !e.isRecent && e.kind === "action" && matchLabelSecondary(e, sub)
+      );
     } else if (q.startsWith("/")) {
       const sub = q.slice(1).trim().toLowerCase();
-      result = allEntries.filter((e) => !e.isRecent && e.kind === "bookmark" && matchLabelSecondaryAlias(e, sub));
+      result = allEntries.filter(
+        (e) => !e.isRecent && e.kind === "bookmark" && matchLabelSecondaryAlias(e, sub)
+      );
     } else if (q.startsWith("@")) {
       const sub = q.slice(1).trim().toLowerCase();
-      result = allEntries.filter((e) => !e.isRecent && e.kind === "group" && matchLabelSecondary(e, sub));
+      result = allEntries.filter(
+        (e) => !e.isRecent && e.kind === "group" && matchLabelSecondary(e, sub)
+      );
     } else if (q.startsWith("*")) {
       const sub = q.slice(1).trim().toLowerCase();
       result = allEntries.filter(
@@ -183,7 +193,8 @@
       if (q.includes(" ")) {
         const shortcutPart = q.split(/\s+/)[0].toLowerCase();
         for (const e of allEntries) {
-          if (e.isRecent || e.kind !== "bookmark" || !e.bookmark?.urls || seen.has(e)) continue;
+          if (e.isRecent || e.kind !== "bookmark" || !e.bookmark?.urls || seen.has(e))
+            continue;
           const f = lowerFields(e);
           if (f.alias === shortcutPart || f.label.startsWith(shortcutPart)) push(e);
         }
@@ -309,7 +320,7 @@
     "use strict";
     const APP_URL = "https://web-bookmarks.headlonglabs.com";
     const APP_LOCAL_URL = "http://192.168.2.14:8792";
-    const APP_PRIVATE_URL = "https://jimbrownhome1.tail8ad282.ts.net:8792";
+    const APP_PRIVATE_URL = "https://headlonglabs-vps.tail8ad282.ts.net:8792";
     const API_BASE = APP_URL + "/api/bookmarks";
     const OPEN_MULTIPLE_PREFERENCE_KEY = "webBookmarks.openMultiplePreference";
     const OPEN_MULTIPLE_SYNC_MESSAGE = "webbookmarks-open-multiple-sync";

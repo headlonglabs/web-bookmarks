@@ -56,6 +56,9 @@ describe('open-multiple preference', () => {
         expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8792')).toBe(
             true,
         );
+        expect(isTrustedOpenMultipleOrigin('https://headlonglabs-vps.tail8ad282.ts.net:8792')).toBe(
+            true,
+        );
         expect(isTrustedOpenMultipleOrigin('https://jimbrownhome1.tail8ad282.ts.net:8793')).toBe(
             false,
         );

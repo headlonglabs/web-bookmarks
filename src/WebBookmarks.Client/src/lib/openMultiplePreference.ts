@@ -17,6 +17,7 @@ const TRUSTED_ORIGINS = new Set([
     'https://web-bookmarks.headlonglabs.com',
     'http://192.168.2.14:8792',
     'https://jimbrownhome1.tail8ad282.ts.net:8792',
+    'https://headlonglabs-vps.tail8ad282.ts.net:8792',
 ]);
 
 export function isTrustedOpenMultipleOrigin(origin: string): boolean {
