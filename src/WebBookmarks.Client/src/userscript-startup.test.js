@@ -361,9 +361,35 @@ describe('userscript startup during page loading', () => {
         expect(p.requests.length).toBeGreaterThan(0);
         expect(p.host().shadowRoot.textContent).toContain('Loading');
         expect(p.host().shadowRoot.activeElement.className).toBe('wbp-input');
-        expect(p.window.document.documentElement.querySelector('style').textContent).toContain(
-            '@font-face',
-        );
+    });
+
+    it('styles the palette and loads its font without <style> elements a page CSP can block', () => {
+        const p = page({ cached: true });
+        const sheets = [];
+        const fonts = [];
+        p.window.CSSStyleSheet = class {
+            replaceSync(css) {
+                this.css = css;
+                sheets.push(this);
+            }
+        };
+        p.window.FontFace = class {
+            constructor(family, source) {
+                Object.assign(this, { family, source });
+            }
+        };
+        Object.defineProperty(p.window.document, 'fonts', { value: { add: (f) => fonts.push(f) } });
+        p.key();
+        const shadow = p.host().shadowRoot;
+        expect(shadow.adoptedStyleSheets).toEqual(sheets);
+        expect(sheets[0].css).toContain('.wbp-container');
+        expect(shadow.querySelector('style')).toBeNull();
+        expect(p.window.document.querySelector('style')).toBeNull();
+        expect(fonts).toHaveLength(2);
+        expect(String.fromCharCode(...fonts[0].source.slice(0, 4))).toBe('wOF2');
+        p.key();
+        p.key();
+        expect(fonts).toHaveLength(2);
     });
 
     it('shows cached bookmarks before a slow refresh returns', () => {
@@ -399,7 +425,7 @@ describe('userscript startup during page loading', () => {
         expect(p.host()).toBe(host);
     });
 
-    it('still toggles and closes with Escape, without duplicating the font style', () => {
+    it('still toggles and closes with Escape', () => {
         const p = page({ cached: true });
         p.key();
         p.key();
@@ -407,8 +433,5 @@ describe('userscript startup during page loading', () => {
         p.menus[0].callback();
         p.key('Escape', 'Escape');
         expect(p.host()).toBeNull();
-        expect(p.window.document.documentElement.querySelectorAll(':scope > style')).toHaveLength(
-            1,
-        );
     });
 });

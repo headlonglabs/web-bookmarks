@@ -23,6 +23,16 @@ new-tab mode, the first bookmark is requested as active and the rest open in
 the background. In current-tab mode, the first bookmark uses the current tab
 when possible.
 
+## Styling on restrictive pages
+
+Many sites send a Content-Security-Policy that blocks inline `<style>` elements
+or `data:` fonts. The palette uses a constructed stylesheet and the `FontFace`
+API with embedded bytes, which those policies don't block. Don't add `<style>`
+elements, `@font-face` rules or `style="..."` markup to the palette; setting
+`element.style` from script is fine. The shadow host resets itself with inline
+`all: initial !important`, because page rules such as `div { ... }` override
+`:host` rules.
+
 ## Multiple-bookmark opening
 
 The Tampermonkey menu has **Multi-open: Tabs** and **Multi-open: Cards**
