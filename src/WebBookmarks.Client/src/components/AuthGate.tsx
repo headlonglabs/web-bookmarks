@@ -1,31 +1,57 @@
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
-import { getApiKey, setApiKey, clearApiKey, onUnauthorized } from '../auth';
-import { isGatewayAuthEnabled, validateApiKey } from '../api';
+import {
+    getApiKey,
+    setApiKey,
+    clearApiKey,
+    onUnauthorized,
+    beginSignIn,
+    takeSignInFailure,
+    clearSignInAttempt,
+} from '../auth';
+import { fetchAuthMode, validateApiKey } from '../api';
+import { hasAnySavedBookmarks } from '../lib/bookmarkCache';
+import { reportOffline, reportOnline, reportSignedOut } from '../lib/connection';
 import { useFirstLoad } from '../hooks/useFirstLoad';
 
+// checking: asking the API. open: load the app. key: API-key prompt.
+// signed-out: Cloudflare Access session ended. unreachable: no answer from the server.
+type Gate = 'checking' | 'open' | 'key' | 'signed-out' | 'unreachable';
+
 export function AuthGate({ children }: { children: ReactNode }) {
-    const [authed, setAuthed] = useState(() => !!getApiKey());
+    const [gate, setGate] = useState<Gate>(() => (getApiKey() ? 'open' : 'checking'));
+    const [attempt, setAttempt] = useState(0);
+    const [signInFailed, setSignInFailed] = useState(false);
+    // With a saved list, the app opens read-only while the server can't be checked.
+    const [hasSaved] = useState(hasAnySavedBookmarks);
     const [value, setValue] = useState('');
     const [error, setError] = useState('');
     const [checking, setChecking] = useState(false);
-    const [checkingGateway, setCheckingGateway] = useState(() => !getApiKey());
-    useFirstLoad(false, !authed && !checkingGateway);
+    useFirstLoad(false, gate === 'key' || gate === 'signed-out' || gate === 'unreachable');
 
     useEffect(() => {
-        if (getApiKey()) {
-            setCheckingGateway(false);
-            return;
-        }
+        if (getApiKey()) return;
         let active = true;
-        void isGatewayAuthEnabled().then((enabled) => {
+        void fetchAuthMode().then((mode) => {
             if (!active) return;
-            if (enabled) setAuthed(true);
-            setCheckingGateway(false);
+            if (mode === 'gateway') {
+                clearSignInAttempt();
+                reportOnline();
+                setGate('open');
+            } else if (mode === 'key') {
+                setGate('key');
+            } else if (mode === 'signed-out') {
+                reportSignedOut();
+                setSignInFailed(takeSignInFailure());
+                setGate('signed-out');
+            } else {
+                reportOffline();
+                setGate('unreachable');
+            }
         });
         return () => {
             active = false;
         };
-    }, []);
+    }, [attempt]);
 
     // When any API call is rejected (401), drop back to the login gate in-place.
     // This catches a stale/rotated key that looked valid at mount (a key was
@@ -35,13 +61,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
             onUnauthorized(() => {
                 clearApiKey();
                 setError('Your access key is no longer valid. Please re-enter it.');
-                setAuthed(false);
+                setGate('key');
             }),
         [],
     );
 
-    if (authed) return <>{children}</>;
-    if (checkingGateway) return null;
+    function retry() {
+        setGate('checking');
+        setAttempt((n) => n + 1);
+    }
+
+    if (gate === 'open' || (hasSaved && gate !== 'key')) return <>{children}</>;
+    if (gate === 'checking') return null;
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault();
@@ -53,7 +84,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             const ok = await validateApiKey(key);
             if (ok) {
                 setApiKey(key);
-                setAuthed(true);
+                setGate('open');
             } else {
                 setError('Invalid key. Please try again.');
             }
@@ -64,6 +95,68 @@ export function AuthGate({ children }: { children: ReactNode }) {
         } finally {
             setChecking(false);
         }
+    }
+
+    const messageStyle = {
+        backgroundColor: '#0f172a',
+        padding: '2rem',
+        borderRadius: '12px',
+        border: '1px solid #1e293b',
+        width: 'min(360px, 90vw)',
+        display: 'flex',
+        flexDirection: 'column' as const,
+        gap: '1rem',
+    };
+    const buttonStyle = {
+        padding: '0.6rem',
+        backgroundColor: '#1e3a5f',
+        color: '#fff',
+        border: 'none',
+        borderRadius: '8px',
+        cursor: 'pointer',
+    };
+    const pageStyle = {
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#020617',
+        color: '#b2bac2',
+        fontFamily: "'Roboto Flex', system-ui, sans-serif",
+    };
+
+    if (gate === 'signed-out') {
+        return (
+            <div style={pageStyle}>
+                <div style={messageStyle} role="alert">
+                    <h1 style={{ fontSize: '1.25rem', margin: 0, color: '#fff' }}>Web Bookmarks</h1>
+                    <div style={{ fontSize: '0.875rem' }}>
+                        {signInFailed
+                            ? "Sign-in didn't finish. Try again, or check that you still have access."
+                            : 'Your sign-in has expired.'}
+                    </div>
+                    <button type="button" onClick={beginSignIn} style={buttonStyle}>
+                        Sign in again
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    if (gate === 'unreachable') {
+        return (
+            <div style={pageStyle}>
+                <div style={messageStyle} role="alert">
+                    <h1 style={{ fontSize: '1.25rem', margin: 0, color: '#fff' }}>Web Bookmarks</h1>
+                    <div style={{ color: '#f87171', fontSize: '0.875rem' }}>
+                        Can't reach the server.
+                    </div>
+                    <button type="button" onClick={retry} style={buttonStyle}>
+                        Retry
+                    </button>
+                </div>
+            </div>
+        );
     }
 
     return (

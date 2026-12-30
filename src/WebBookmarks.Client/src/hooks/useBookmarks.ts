@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { fetchBookmarks, fetchProfiles } from '../api';
 import type { WebBookmarksItem } from '../types';
-import { getLocalBookmarks, setLocalBookmarks, hasNoCachedBookmarks } from '../lib/bookmarkCache';
+import {
+    getLocalBookmarks,
+    setLocalBookmarks,
+    hasNoCachedBookmarks,
+    getLocalBookmarksSavedAt,
+} from '../lib/bookmarkCache';
+import { useConnectionStatus } from '../lib/connection';
 
 const initialProfile = () => localStorage.getItem('activeProfile') || 'home';
 
@@ -42,9 +48,13 @@ export function useBookmarks() {
     const [bookmarks, setBookmarks] = useState<WebBookmarksItem[]>(
         () => getLocalBookmarks(initialProfile()) ?? [],
     );
+    const [lastUpdated, setLastUpdated] = useState<Date | null>(() =>
+        getLocalBookmarksSavedAt(initialProfile()),
+    );
     const [loading, setLoading] = useState(() => hasNoCachedBookmarks(initialProfile()));
     const [error, setError] = useState<string | null>(null);
     const [profilesReady, setProfilesReady] = useState(initialProfiles.ready);
+    const connection = useConnectionStatus();
 
     // Monotonic token identifying the latest in-flight load. Each loadBookmarks()
     // call claims a new token; a resolution only touches state if it still owns the
@@ -63,8 +73,10 @@ export function useBookmarks() {
                 const local = getLocalBookmarks(activeProfile);
                 if (local) {
                     setBookmarks(local);
+                    setLastUpdated(getLocalBookmarksSavedAt(activeProfile));
                 } else {
                     setBookmarks([]);
+                    setLastUpdated(null);
                     setLoading(true);
                 }
             }
@@ -76,6 +88,7 @@ export function useBookmarks() {
                     setLocalBookmarks(activeProfile, data);
                     if (requestId !== requestIdRef.current) return;
                     setBookmarks(data);
+                    setLastUpdated(new Date());
                 })
                 .catch((e) => {
                     if (requestId !== requestIdRef.current) return;
@@ -134,6 +147,14 @@ export function useBookmarks() {
         refreshProfiles();
     }, [loadBookmarks, refreshProfiles]);
 
+    // Once the server answers again, refresh so a read-only offline view catches up by itself.
+    const previousConnection = useRef(connection);
+    useEffect(() => {
+        const wasOnline = previousConnection.current === 'online';
+        previousConnection.current = connection;
+        if (connection === 'online' && !wasOnline) reload();
+    }, [connection, reload]);
+
     const handleProfileChange = useCallback((profile: string) => {
         setActiveProfile(profile);
         localStorage.setItem('activeProfile', profile);
@@ -155,6 +176,8 @@ export function useBookmarks() {
         loading: loading || !profilesReady,
         error: [error, profileError].filter(Boolean).join(' ') || null,
         setError,
+        lastUpdated,
+        connection,
         activeProfile,
         setActiveProfile,
         profiles,

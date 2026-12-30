@@ -22,9 +22,8 @@ builder.Services.AddDbContext<WebBookmarksContext>((services, options) =>
     options.UseSqlite(SqliteDatabase.BuildConnectionString(builder.Configuration.GetConnectionString("WebBookmarksSqlite")))
         .AddInterceptors(services.GetRequiredService<SqlitePragmaInterceptor>()));
 
-// CORS. Allowed origins come from configuration ("Cors:AllowedOrigins"), so
-// production owns its origin list via an App Service setting / IaC instead of
-// relying on out-of-band platform CORS. Defaults to the Vite dev server.
+// CORS. Allowed origins come from configuration ("Cors:AllowedOrigins"), so production
+// sets its own origin list instead of relying on platform CORS. Defaults to the Vite dev server.
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -61,12 +60,20 @@ else
 }
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // The worker must revalidate on every fetch, or an updated build may never reach a browser.
+    OnPrepareResponse = context =>
+    {
+        if (context.File.Name == "sw.js")
+            context.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 app.UseCors();
 
 // ── API key authentication ──────────────────────────────────────────
-// Enabled only when an "ApiKey" value is configured (env var / user secret /
-// App Service setting). When unset, the API stays open (convenient for local dev).
+// Enabled only when an "ApiKey" value is configured (environment variable, user secret or
+// production configuration). When unset, the API stays open (convenient for local dev).
 var apiKey = app.Configuration["ApiKey"];
 var gatewayAuth = app.Configuration.GetValue<bool>("GatewayAuth");
 var readOnly = app.Configuration.GetValue<bool>("ReadOnly");
@@ -76,8 +83,8 @@ var readOnly = app.Configuration.GetValue<bool>("ReadOnly");
 if (!app.Environment.IsDevelopment() && !gatewayAuth && string.IsNullOrEmpty(apiKey))
 {
     throw new InvalidOperationException(
-        "ApiKey is not configured. Set the 'ApiKey' application setting " +
-        "(App Service setting / Key Vault reference) before deploying to a non-development environment.");
+        "ApiKey is not configured. Set the 'ApiKey' setting (environment variable or " +
+        "configuration secret) before deploying to a non-development environment.");
 }
 
 app.Use(async (context, next) =>
@@ -122,8 +129,13 @@ app.Use(async (context, next) =>
 app.MapGet("/api/auth-mode", () => Results.Ok(new { gateway = gatewayAuth }))
     .WithName("GetAuthMode");
 
+// A page load the service worker never answers. When the Cloudflare Access session has ended,
+// Cloudflare shows its login first and then comes back here, which returns to the app.
+app.MapGet("/api/auth/sign-in", () => Results.LocalRedirect("/"))
+    .WithName("SignIn");
+
 // ── Health probe ────────────────────────────────────────────────────
-// Liveness/readiness for App Service healthCheckPath and CI smoke tests.
+// Liveness/readiness for the release smoke test and monitoring.
 // Verifies the process is up AND can read the bookmarks table; returns 503 if not,
 // so a missing database file or table is reported unhealthy instead of 500ing
 // on the first real request.

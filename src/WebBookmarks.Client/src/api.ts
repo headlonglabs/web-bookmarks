@@ -1,5 +1,11 @@
 import type { WebBookmarksItem } from './types';
 import { getApiKey, clearApiKey, notifyUnauthorized } from './auth';
+import {
+    getConnectionStatus,
+    reportOffline,
+    reportOnline,
+    reportSignedOut,
+} from './lib/connection';
 
 const API_BASE =
     import.meta.env.VITE_API_BASE ?? (import.meta.env.PROD ? '/api/bookmarks' : '/api/bookmarks');
@@ -8,17 +14,29 @@ const API_BASE =
 // errors/timeouts and a small set of transient HTTP statuses with exponential
 // backoff + jitter — never 4xx (auth/validation) failures, which won't recover.
 
-export async function isGatewayAuthEnabled(): Promise<boolean> {
+export type AuthMode = 'gateway' | 'key' | 'signed-out' | 'unreachable';
+
+// Asks the API how it is protected. 'key' means the API-key prompt applies.
+// 'signed-out' means Cloudflare Access sent the request to its login page. 'unreachable'
+// means no usable answer (offline, timeout or server error), which is not a key prompt.
+export async function fetchAuthMode(): Promise<AuthMode> {
     const authModeUrl = API_BASE.replace(/\/bookmarks\/?$/, '/auth-mode');
     try {
-        const res = await fetchWithTimeout(authModeUrl);
-        if (!res.ok) return false;
-        const mode: unknown = await res.json();
-        return (
-            typeof mode === 'object' && mode !== null && 'gateway' in mode && mode.gateway === true
-        );
+        return await withRetry<AuthMode>(async () => {
+            const res = await fetchWithTimeout(authModeUrl);
+            if (res.type === 'opaqueredirect') return 'signed-out';
+            if (res.status === 401) return 'key';
+            if (!res.ok) throw new HttpError(res.status, `Failed to read auth mode: ${res.status}`);
+            const mode: unknown = await res.json();
+            const gateway =
+                typeof mode === 'object' &&
+                mode !== null &&
+                'gateway' in mode &&
+                mode.gateway === true;
+            return gateway ? 'gateway' : 'key';
+        });
     } catch {
-        return false;
+        return 'unreachable';
     }
 }
 
@@ -26,6 +44,11 @@ const REQUEST_TIMEOUT_MS = 15000;
 const MAX_RETRIES = 4;
 const BASE_RETRY_DELAY_MS = 500;
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+// Gateway-level answers mean the API could not be reached through the proxy.
+const UNREACHABLE_STATUS = new Set([502, 503, 504]);
+const OFFLINE_MESSAGE = "You're offline. Changes are off until the connection returns.";
+const SIGNED_OUT_MESSAGE = 'Your sign-in has expired. Sign in again to refresh.';
+const SIGNED_OUT_WRITE_MESSAGE = 'Your sign-in has expired. Sign in again to save changes.';
 
 // Must match WebBookmarks.Api Program.cs `const int MaxBulkItems = 1000`: the API
 // rejects any bulk request larger than this. The bulk helpers below chunk
@@ -42,11 +65,15 @@ export class HttpError extends Error {
     }
 }
 
-// fetch with an abort-based timeout so a hung request can't wait forever.
+// fetch with an abort-based timeout so a hung request can't wait forever. Redirects are
+// returned, not followed: an expired Cloudflare Access session answers with a redirect to
+// its login page, which shows up as an opaqueredirect instead of a sign-in HTML page.
 function fetchWithTimeout(input: string, init: RequestInit = {}): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+    return fetch(input, { redirect: 'manual', ...init, signal: controller.signal }).finally(() =>
+        clearTimeout(timer),
+    );
 }
 
 // Decides whether a failed request should be retried. Exported so the
@@ -89,7 +116,19 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
     const key = getApiKey();
     const headers = new Headers(init.headers);
     if (key) headers.set('X-Api-Key', key);
-    const res = await fetchWithTimeout(input, { ...init, headers });
+    let res: Response;
+    try {
+        res = await fetchWithTimeout(input, { ...init, headers });
+    } catch (e) {
+        reportOffline();
+        throw e;
+    }
+    if (res.type === 'opaqueredirect') {
+        reportSignedOut();
+        throw new Error(SIGNED_OUT_MESSAGE);
+    }
+    if (UNREACHABLE_STATUS.has(res.status)) reportOffline();
+    else reportOnline();
     if (res.status === 401) {
         // Drop the rejected key and signal the UI to show the login gate.
         // We intentionally do NOT reload the page: a reload would re-run the
@@ -103,6 +142,14 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
     return res;
 }
 
+// Writes are refused before anything is sent while offline or signed out, so a
+// change is never half-applied by a connection that drops mid-request.
+function assertCanWrite(): void {
+    const status = getConnectionStatus();
+    if (status === 'offline') throw new Error(OFFLINE_MESSAGE);
+    if (status === 'signed-out') throw new Error(SIGNED_OUT_WRITE_MESSAGE);
+}
+
 // Issues an authenticated request, throws a labelled error on non-2xx, and
 // returns the parsed JSON body (or undefined for empty 204 responses).
 // A `body` is JSON-serialized and sent with the appropriate Content-Type.
@@ -113,6 +160,7 @@ async function request<T>(
     opts: { method?: string; body?: unknown; label: string },
 ): Promise<T> {
     const method = opts.method ?? 'GET';
+    if (method !== 'GET') assertCanWrite();
     const init: RequestInit = { method };
     if (opts.body !== undefined) {
         init.headers = { 'Content-Type': 'application/json' };

@@ -27,11 +27,38 @@ export function setLocalBookmarks(profile: string, data: WebBookmarksItem[]) {
     // and surface an error even though fresh bookmarks loaded fine.
     try {
         localStorage.setItem(`bookmarks_${profile}`, JSON.stringify(data));
+        localStorage.setItem(`bookmarksSavedAt_${profile}`, new Date().toISOString());
         // Drop the legacy un-profiled key if an older build left it behind.
         localStorage.removeItem('bookmarks');
     } catch {
         // Ignore: skip the offline cache write, still render the fresh data.
     }
+}
+
+// When the saved list for a profile was last refreshed from the server, or null if unknown.
+export function getLocalBookmarksSavedAt(profile: string): Date | null {
+    try {
+        const saved = localStorage.getItem(`bookmarksSavedAt_${profile}`);
+        if (!saved) return null;
+        const date = new Date(saved);
+        return Number.isNaN(date.getTime()) ? null : date;
+    } catch {
+        return null;
+    }
+}
+
+// True when any saved bookmark list exists, so the gate can show the saved copy
+// instead of a blank screen while the server can't be reached.
+export function hasAnySavedBookmarks(): boolean {
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key === 'bookmarks' || key?.startsWith('bookmarks_')) return true;
+        }
+    } catch {
+        // Treat unreadable storage as "nothing saved".
+    }
+    return false;
 }
 
 // True when no cached bookmarks exist for the profile (nor under the legacy key),

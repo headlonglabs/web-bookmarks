@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { bulkUpdateBookmarks, reorderBookmarks, toggleFavorite } from './api';
 import type { WebBookmarksItem } from './types';
 import { openUrls } from './utils';
+import { beginSignIn } from './auth';
 import { useBookmarks } from './hooks/useBookmarks';
 import { useBookmarkGroups } from './hooks/useBookmarkGroups';
 import { useModals } from './hooks/useModals';
@@ -18,6 +19,13 @@ import Toolbar from './components/Toolbar';
 import AppModals from './components/AppModals';
 import PromptModal from './components/PromptModal';
 
+// Local time, shown in the offline notice.
+function formatLastUpdated(date: Date | null): string {
+    return date
+        ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+        : 'unknown';
+}
+
 export default function App() {
     const {
         bookmarks,
@@ -25,6 +33,8 @@ export default function App() {
         loading,
         error,
         setError,
+        lastUpdated,
+        connection,
         activeProfile,
         profiles,
         disabledProfiles,
@@ -36,6 +46,8 @@ export default function App() {
         reload,
     } = useBookmarks();
     useFirstLoad(!loading, !!error);
+    // Offline or signed out: the saved list stays readable and nothing can be changed.
+    const readOnly = connection !== 'online';
 
     const [searchFilter, setSearchFilter] = useState('');
     const [hideHiddenBookmarks, setHideHiddenBookmarks] = useState(false);
@@ -293,7 +305,35 @@ export default function App() {
                 id="colMain"
                 style={startupPaletteHiding || newBookmarkOnly ? { display: 'none' } : undefined}
             >
-                {error && bookmarks.length > 0 && (
+                {readOnly && bookmarks.length > 0 && (
+                    <div className="offline-banner text-warning" role="status">
+                        {connection === 'signed-out' ? (
+                            <>
+                                Your sign-in has expired. Editing is off.{' '}
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-secondary ms-2"
+                                    onClick={beginSignIn}
+                                >
+                                    Sign in again
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                Offline, last updated {formatLastUpdated(lastUpdated)}. Editing is
+                                off.{' '}
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-secondary ms-2"
+                                    onClick={reload}
+                                >
+                                    Retry
+                                </button>
+                            </>
+                        )}
+                    </div>
+                )}
+                {!readOnly && error && bookmarks.length > 0 && (
                     <div className="offline-banner text-warning" role="status">
                         ⚠ Showing available bookmarks. {error}
                     </div>
@@ -337,6 +377,7 @@ export default function App() {
                     startupMode={startupMode}
                     onStartupModeChange={handleStartupModeChange}
                     onNewBookmark={() => openCreateModal()}
+                    readOnly={readOnly}
                 />
 
                 <BookmarkList
@@ -348,7 +389,8 @@ export default function App() {
                     onToggleVisibility={handleToggleVisibility}
                     visibilityPending={visibilityPending}
                     conflictIds={conflictIds}
-                    editMode={editMode}
+                    editMode={editMode && !readOnly}
+                    readOnly={readOnly}
                     showVisibilityButtons={showVisibilityButtons}
                 />
             </div>

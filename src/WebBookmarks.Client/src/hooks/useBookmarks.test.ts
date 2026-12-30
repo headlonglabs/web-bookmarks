@@ -2,6 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useBookmarks } from './useBookmarks';
+import { reportOffline, reportOnline } from '../lib/connection';
 
 const bookmark = {
     id: 1,
@@ -56,6 +57,7 @@ afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    reportOnline();
 });
 
 it('surfaces profiles-only HTTP 500 even when bookmarks succeed later', async () => {
@@ -117,6 +119,25 @@ it('keeps usable saved profiles and bookmarks on offline failures', async () => 
     expect(state.loading).toBe(false);
     expect(state.error).toContain('Offline');
     expect(console.error).toHaveBeenCalled();
+});
+
+it('reloads bookmarks when the connection returns', async () => {
+    const fetchMock = vi.fn((url: string) =>
+        Promise.resolve(response(url.endsWith('/profiles') ? ['home'] : [bookmark])),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await mount();
+    const requestsBefore = fetchMock.mock.calls.length;
+    await act(async () => reportOffline());
+    await act(async () => reportOnline());
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+    });
+    const bookmarkRequests = fetchMock.mock.calls
+        .slice(requestsBefore)
+        .filter(([url]) => String(url).startsWith('/api/bookmarks'));
+    expect(bookmarkRequests.length).toBeGreaterThan(0);
+    expect(state.lastUpdated).toBeInstanceOf(Date);
 });
 
 it.each(['{broken', '{"unexpected":true}', '["home",7]'])(

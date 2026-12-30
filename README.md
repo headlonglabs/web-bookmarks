@@ -9,7 +9,7 @@ shell visible. Reduced motion removes the entrance and ring rotation.
 
 Profile responses and saved profile lists must contain only strings. Profile read failures
 are logged and shown with available bookmarks; a later successful bookmark read does not
-clear the profile error. Usable saved profiles and bookmarks remain available offline.
+clear the profile error. Offline, the app opens from the last saved page and bookmark list, read-only, with a notice showing when the list was last updated. Editing is off until the server answers again, and the list refreshes by itself when the connection returns.
 
 A personal bookmark manager with a .NET 10 API, React frontend, and SQLite database on an OVHcloud VPS (`headlonglabs-vps`).
 
@@ -61,9 +61,7 @@ src/
 └── WebBookmarks.Client/     # React + Vite (TypeScript)
 deploy/                       # Release build, SQLite schema and release smoke test
 migration-tool/               # SQLite provisioning, checks and copies
-infra/                        # Bicep for the retired Azure hosting
-.github/workflows/            # GitHub Actions CI/CD
-azure.yaml                    # Azure Developer CLI manifest
+.github/workflows/            # GitHub Actions CI
 ```
 
 ## Local Development
@@ -144,11 +142,7 @@ To skip in an emergency: `git commit --no-verify`
 
 ### Current production hosting
 
-The production app runs on the OVHcloud VPS `headlonglabs-vps` (Ubuntu, systemd). Its own Cloudflare tunnel and Access app restrict the public hostname to your sign-in, and Tailscale Serve provides private access on port 8792. No public ports are open. The shared VPS toolkit in solution-deploy (`vps/`, driven by `vps/apps.json`) owns the server setup, releases, Cloudflare ingress, rebuild runbook and home backups. To release, build with `deploy\Build-WebBookmarksRelease.ps1`, pack it with `tar -czf web-bookmarks-<commit>.tar.gz -C <output> .`, copy it to the VPS and run `sudo bash ~/vps/linux/bootstrap.sh release web-bookmarks <tarball>`. The API uses a local SQLite database and listens only on loopback. The Tampermonkey script uses the public hostname with the browser's Cloudflare Access session, so Tailscale is not required.
-
-The Azure App Service (`webbookmarksapi`), its plan, and the Static Web App were deleted on 2026-10-18, along with the Azure deploy workflow. The original bookmark rows are still in the shared Azure SQL database.
-
-The PostgreSQL database was retired on 12/24/2026 and its final dump is archived on jimbrownhome.
+The production app runs on the OVHcloud VPS `headlonglabs-vps` (Ubuntu, systemd). Its own Cloudflare tunnel and Access app restrict the public hostname to your sign-in, and Tailscale Serve provides private access on port 8792. No public ports are open. The shared VPS toolkit in solution-deploy (`vps/`, driven by `vps/apps.json`) owns the server setup, releases, Cloudflare ingress, rebuild runbook and home backups. To release, run `C:\Files\Dev\main\solution-deploy\Ship.ps1 web-bookmarks`. The API uses a local SQLite database and listens only on loopback. The Tampermonkey script uses the public hostname with the browser's Cloudflare Access session, so Tailscale is not required.
 
 ### SQLite database
 
@@ -160,20 +154,6 @@ Set `ConnectionStrings__WebBookmarksSqlite=Data Source=<absolute path>`. SQLite 
 - Create a database only with the migration tool: `dotnet deploy/migration-tool/WebBookmarks.Migration.dll provision-sqlite <db> deploy/sqlite/001_initial.sql`. The tool also exports, imports, compares and checks SQLite copies, and it still verifies and imports snapshot files exported from Azure SQL or PostgreSQL. Row hashes use model types, and copies keep the highest Id ever issued, so deleted Ids are never reused. Run the tool without arguments for its commands.
 - Back up a live database with `VACUUM INTO` (`snapshot-sqlite` where there is no `sqlite3` CLI), never by copying the file. Verify a copy with `check-sqlite`. Copies are not in WAL mode, so run `enable-wal` (or the solution-deploy `vps/linux/bootstrap.sh restore-db` step) before starting the app on a restored copy.
 - `node deploy/Test-WebBookmarksRelease.mjs --release <published dir>` checks a published release end to end against temporary databases (Node 22.13+). CI runs it on Linux.
-
-## Infrastructure (retired Azure hosting)
-
-`infra/main.bicep` and `azure.yaml` describe the old Azure hosting and are kept for reference. The current API cannot run on it, because SQL Server support was removed. The old deployment command was:
-
-```bash
-az deployment group create \
-  --resource-group jimbpersonal-rg \
-  --template-file infra/main.bicep \
-  --parameters infra/main.parameters.json \
-  --parameters sqlAdminLogin=YOUR_ADMIN sqlAdminPassword=YOUR_PASSWORD
-```
-
-This provisions: App Service Plan, App Service (with managed identity), Static Web App, Azure SQL Server + Database, and links the SWA backend.
 
 ## Live URLs
 

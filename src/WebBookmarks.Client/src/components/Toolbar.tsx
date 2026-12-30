@@ -32,6 +32,8 @@ interface Props {
     startupMode: StartupMode;
     onStartupModeChange: (mode: StartupMode) => void;
     onNewBookmark: () => void;
+    // Offline or signed out: the controls that change bookmarks are disabled.
+    readOnly?: boolean;
 }
 
 // Search bar + command-palette button + options dropdown (view toggles, import/bulk
@@ -65,6 +67,7 @@ export default function Toolbar({
     startupMode,
     onStartupModeChange,
     onNewBookmark,
+    readOnly = false,
 }: Props) {
     return (
         <div className="input-group input-group-sm mb-3">
@@ -146,6 +149,7 @@ export default function Toolbar({
                                 type="checkbox"
                                 className="form-check-input mt-0 me-1"
                                 checked={editMode}
+                                disabled={readOnly}
                                 onChange={(e) => onEditModeChange(e.target.checked)}
                             />
                             Edit
@@ -185,6 +189,7 @@ export default function Toolbar({
                         <div className="dropdown-options-heading">Actions</div>
                         <button
                             className="dropdown-options-item dropdown-options-btn"
+                            disabled={readOnly}
                             onClick={() => {
                                 onImport();
                                 onCloseOptions();
@@ -208,6 +213,7 @@ export default function Toolbar({
                         </button>
                         <button
                             className="dropdown-options-item dropdown-options-btn"
+                            disabled={readOnly}
                             onClick={() => {
                                 onBulkEdit();
                                 onCloseOptions();
@@ -284,6 +290,7 @@ export default function Toolbar({
             </span>
             <button
                 className="btn-new-bookmark input-group-text"
+                disabled={readOnly}
                 onClick={onNewBookmark}
                 aria-label="New Bookmark"
                 data-tip="New Bookmark"

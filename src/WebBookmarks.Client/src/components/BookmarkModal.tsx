@@ -171,7 +171,8 @@ export default function BookmarkModal({
             }
             onSaved();
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Save failed');
+            // The form keeps what was typed; say plainly that nothing was saved.
+            setError(`Not saved: ${err instanceof Error ? err.message : 'Save failed'}`);
         } finally {
             setSaving(false);
             isSavingRef.current = false;

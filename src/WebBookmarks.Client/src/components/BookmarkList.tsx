@@ -12,6 +12,7 @@ interface Props {
     conflictIds: Set<number>;
     editMode: boolean;
     showVisibilityButtons: boolean;
+    readOnly?: boolean;
 }
 
 // Renders the displayed bookmark groups. Each group is its own dnd-kit sortable table.
@@ -26,6 +27,7 @@ export default function BookmarkList({
     conflictIds,
     editMode,
     showVisibilityButtons,
+    readOnly = false,
 }: Props) {
     return (
         <>
@@ -42,6 +44,7 @@ export default function BookmarkList({
                     conflictIds={conflictIds}
                     editMode={editMode}
                     showVisibilityButtons={showVisibilityButtons}
+                    readOnly={readOnly}
                 />
             ))}
         </>

@@ -1,2 +1,8 @@
-# Shell scripts must keep LF endings on Windows checkouts.
-*.sh text eol=lf
+# Text files use LF in the repo and on every checkout; binary files are never converted.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary

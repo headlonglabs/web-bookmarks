@@ -25,6 +25,7 @@ interface Props {
     conflictIds: Set<number>;
     editMode: boolean;
     showVisibilityButtons: boolean;
+    readOnly?: boolean;
 }
 
 function SortableRow({
@@ -37,6 +38,7 @@ function SortableRow({
     conflictIds,
     editMode,
     showVisibilityButtons,
+    readOnly,
 }: {
     item: WebBookmarksItem;
     onEdit: (item: WebBookmarksItem) => void;
@@ -47,6 +49,7 @@ function SortableRow({
     conflictIds: Set<number>;
     editMode: boolean;
     showVisibilityButtons: boolean;
+    readOnly: boolean;
 }) {
     const shortcutWrapRef = useRef<HTMLDivElement>(null);
     const shortcutLabelRef = useRef<HTMLSpanElement>(null);
@@ -105,6 +108,7 @@ function SortableRow({
                     <button
                         className={`btn-favorite${item.isFavorite ? ' btn-favorite-active' : ''}`}
                         onClick={() => onToggleFavorite(item)}
+                        disabled={readOnly}
                         aria-label={item.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
                         data-tip={item.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
                     >
@@ -198,7 +202,7 @@ function SortableRow({
                         <button
                             className={`btn-visibility-bookmark${showVisibilityButtons ? '' : ' edit-hidden'}`}
                             onClick={() => onToggleVisibility(item)}
-                            disabled={visibilityPending.has(item.id)}
+                            disabled={readOnly || visibilityPending.has(item.id)}
                             aria-label={item.isVisible ? 'Hide bookmark' : 'Show bookmark'}
                             data-tip={item.isVisible ? 'Hide bookmark' : 'Show bookmark'}
                         >
@@ -286,6 +290,7 @@ export default function BookmarkGroup({
     conflictIds,
     editMode,
     showVisibilityButtons,
+    readOnly = false,
 }: Props) {
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -332,6 +337,7 @@ export default function BookmarkGroup({
                                     conflictIds={conflictIds}
                                     editMode={editMode}
                                     showVisibilityButtons={showVisibilityButtons}
+                                    readOnly={readOnly}
                                 />
                             ))}
                         </tbody>

@@ -1,16 +1,34 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import {
     isRetryable,
     HttpError,
     inBulkChunks,
     MAX_BULK_ITEMS,
     validateApiKey,
-    isGatewayAuthEnabled,
+    fetchAuthMode,
+    fetchBookmarks,
+    deleteBookmark,
     validateBulkItem,
     hasUnsafeScheme,
     bulkCreateBookmarks,
 } from './api';
+import { getConnectionStatus, reportOffline, reportOnline } from './lib/connection';
 import type { WebBookmarksItem } from './types';
+
+// This Node build has no usable localStorage, so the tests that reach getApiKey() use this.
+function makeStorage(): Storage {
+    const map = new Map<string, string>();
+    return {
+        get length() {
+            return map.size;
+        },
+        clear: () => map.clear(),
+        getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+        setItem: (k: string, v: string) => void map.set(k, String(v)),
+        removeItem: (k: string) => void map.delete(k),
+        key: (i: number) => [...map.keys()][i] ?? null,
+    };
+}
 
 function makeItem(
     overrides: Partial<Omit<WebBookmarksItem, 'id'>> = {},
@@ -30,28 +48,81 @@ function makeItem(
     };
 }
 
-describe('isGatewayAuthEnabled', () => {
-    afterEach(() => vi.unstubAllGlobals());
+describe('fetchAuthMode', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+        reportOnline();
+    });
 
     it('detects gateway authentication from the API mode endpoint', async () => {
-        const fetchMock = vi
-            .fn()
-            .mockResolvedValue({ ok: true, json: async () => ({ gateway: true }) });
+        const fetchMock = vi.fn().mockResolvedValue({
+            type: 'basic',
+            status: 200,
+            ok: true,
+            json: async () => ({ gateway: true }),
+        });
         vi.stubGlobal('fetch', fetchMock);
 
-        await expect(isGatewayAuthEnabled()).resolves.toBe(true);
+        await expect(fetchAuthMode()).resolves.toBe('gateway');
         expect(fetchMock).toHaveBeenCalledWith(
             '/api/auth-mode',
-            expect.objectContaining({ signal: expect.any(AbortSignal) }),
+            expect.objectContaining({ signal: expect.any(AbortSignal), redirect: 'manual' }),
         );
     });
 
-    it('keeps the API-key gate when gateway mode is unavailable', async () => {
+    it('keeps the API-key prompt for a 401 from the mode endpoint', async () => {
         vi.stubGlobal(
             'fetch',
-            vi.fn().mockResolvedValue({ ok: false, json: async () => ({ gateway: true }) }),
+            vi.fn().mockResolvedValue({ type: 'basic', status: 401, ok: false }),
         );
-        await expect(isGatewayAuthEnabled()).resolves.toBe(false);
+        await expect(fetchAuthMode()).resolves.toBe('key');
+    });
+
+    it('reports a sign-in redirect as signed out, not as a key prompt', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ type: 'opaqueredirect', status: 0 }));
+        await expect(fetchAuthMode()).resolves.toBe('signed-out');
+    });
+
+    it('reports a server error as unreachable, not as a key prompt', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({ type: 'basic', status: 500, ok: false }),
+        );
+        const pending = fetchAuthMode();
+        await vi.runAllTimersAsync();
+        await expect(pending).resolves.toBe('unreachable');
+    });
+
+    it('reports a network failure as unreachable, not as a key prompt', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+        const pending = fetchAuthMode();
+        await vi.runAllTimersAsync();
+        await expect(pending).resolves.toBe('unreachable');
+    });
+});
+
+describe('offline and sign-in state', () => {
+    beforeEach(() => vi.stubGlobal('localStorage', makeStorage()));
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        reportOnline();
+    });
+
+    it('refuses a write while offline without sending it', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        reportOffline();
+        await expect(deleteBookmark(1)).rejects.toThrow("You're offline");
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('marks the connection signed out when Access answers with a redirect', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ type: 'opaqueredirect', status: 0 }));
+        await expect(fetchBookmarks()).rejects.toThrow('Your sign-in has expired');
+        expect(getConnectionStatus()).toBe('signed-out');
     });
 });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { setLocalBookmarks, getLocalBookmarks } from './bookmarkCache';
+import { setLocalBookmarks, getLocalBookmarks, getLocalBookmarksSavedAt } from './bookmarkCache';
 import type { WebBookmarksItem } from '../types';
 
 const item = (name: string): WebBookmarksItem =>
@@ -43,5 +43,15 @@ describe('setLocalBookmarks', () => {
             throw new DOMException('quota', 'QuotaExceededError');
         });
         expect(() => setLocalBookmarks('home', [item('a')])).not.toThrow();
+    });
+
+    // The offline notice shows when the saved list was last refreshed.
+    it('records when the saved list was written', () => {
+        const before = Date.now();
+        setLocalBookmarks('home', [item('a')]);
+        const savedAt = getLocalBookmarksSavedAt('home');
+        expect(savedAt).toBeInstanceOf(Date);
+        expect(savedAt!.getTime()).toBeGreaterThanOrEqual(before);
+        expect(savedAt!.getTime()).toBeLessThanOrEqual(Date.now());
     });
 });
