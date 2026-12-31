@@ -320,8 +320,8 @@ export default function App() {
                             </>
                         ) : (
                             <>
-                                Offline, last updated {formatLastUpdated(lastUpdated)}. Editing is
-                                off.{' '}
+                                {navigator.onLine === false ? 'Offline' : "Can't reach the server"},
+                                last updated {formatLastUpdated(lastUpdated)}. Editing is off.{' '}
                                 <button
                                     type="button"
                                     className="btn btn-sm btn-outline-secondary ms-2"

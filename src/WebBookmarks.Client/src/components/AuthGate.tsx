@@ -12,6 +12,7 @@ import { fetchAuthMode, validateApiKey } from '../api';
 import { hasAnySavedBookmarks } from '../lib/bookmarkCache';
 import { reportOffline, reportOnline, reportSignedOut } from '../lib/connection';
 import { useFirstLoad } from '../hooks/useFirstLoad';
+import PageLoading from './PageLoading';
 
 // checking: asking the API. open: load the app. key: API-key prompt.
 // signed-out: Cloudflare Access session ended. unreachable: no answer from the server.
@@ -53,6 +54,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
         };
     }, [attempt]);
 
+    useEffect(() => {
+        if (gate !== 'unreachable') return;
+        const again = () => {
+            if (!document.hidden) setAttempt((n) => n + 1);
+        };
+        const timer = setInterval(again, 20_000);
+        window.addEventListener('online', again);
+        return () => {
+            clearInterval(timer);
+            window.removeEventListener('online', again);
+        };
+    }, [gate]);
+
     // When any API call is rejected (401), drop back to the login gate in-place.
     // This catches a stale/rotated key that looked valid at mount (a key was
     // present, so we optimistically rendered the app) but the server rejected.
@@ -72,7 +86,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
 
     if (gate === 'open' || (hasSaved && gate !== 'key')) return <>{children}</>;
-    if (gate === 'checking') return null;
+    if (gate === 'checking') return <PageLoading />;
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault();
@@ -149,7 +163,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 <div style={messageStyle} role="alert">
                     <h1 style={{ fontSize: '1.25rem', margin: 0, color: '#fff' }}>Web Bookmarks</h1>
                     <div style={{ color: '#f87171', fontSize: '0.875rem' }}>
-                        Can't reach the server.
+                        {navigator.onLine === false ? "You're offline." : "Can't reach the server."}{' '}
+                        Bookmarks load when the connection returns.
                     </div>
                     <button type="button" onClick={retry} style={buttonStyle}>
                         Retry

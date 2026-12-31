@@ -40,6 +40,17 @@ export async function fetchAuthMode(): Promise<AuthMode> {
     }
 }
 
+/** Asks once whether the server is back. The answer is reported to the connection state. */
+export async function checkConnection(): Promise<void> {
+    try {
+        const res = await fetchWithTimeout(API_BASE.replace(/\/bookmarks\/?$/, '/auth-mode'));
+        if (res.type === 'opaqueredirect') reportSignedOut();
+        else if (res.ok) reportOnline();
+    } catch {
+        reportOffline();
+    }
+}
+
 const REQUEST_TIMEOUT_MS = 15000;
 const MAX_RETRIES = 4;
 const BASE_RETRY_DELAY_MS = 500;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { fetchBookmarks, fetchProfiles } from '../api';
+import { checkConnection, fetchBookmarks, fetchProfiles } from '../api';
 import type { WebBookmarksItem } from '../types';
 import {
     getLocalBookmarks,
@@ -55,6 +55,15 @@ export function useBookmarks() {
     const [error, setError] = useState<string | null>(null);
     const [profilesReady, setProfilesReady] = useState(initialProfiles.ready);
     const connection = useConnectionStatus();
+
+    // The browser sends no event when it was the server that came back, so this asks until it answers.
+    useEffect(() => {
+        if (connection !== 'offline') return;
+        const timer = setInterval(() => {
+            if (!document.hidden) void checkConnection();
+        }, 15_000);
+        return () => clearInterval(timer);
+    }, [connection]);
 
     // Monotonic token identifying the latest in-flight load. Each loadBookmarks()
     // call claims a new token; a resolution only touches state if it still owns the

@@ -1136,6 +1136,36 @@ td.col3 {
     }
 }
 
+/* Fingertip-sized taps on rows. The icons keep their size; the extra height is invisible, so rows
+   stay as short as before. */
+@media (hover: none) {
+    .bookmark-name-wrap .btn-favorite,
+    .bookmark-name-wrap .drag-handle,
+    .bookmark-row-actions button {
+        position: relative;
+        min-width: 30px;
+    }
+    .bookmark-name-wrap .btn-favorite::after,
+    .bookmark-name-wrap .drag-handle::after,
+    .bookmark-row-actions button::after {
+        content: '';
+        position: absolute;
+        inset: -11px 0;
+    }
+    .bookmark-row-actions button {
+        min-width: 36px;
+    }
+    .bookmark-row-actions button::after {
+        inset: -7px 0;
+    }
+}
+
+@media (hover: none) and (max-width: 480px) {
+    td.col3 {
+        width: 124px;
+    }
+}
+
 /* ── Profile Tabs ────────────────────────────────── */
 
 .profile-tabs {
